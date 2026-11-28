@@ -1,0 +1,1972 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<meta name="theme-color" content="#0f1923"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="StudyHub"/>
+<link rel="manifest" href="manifest.json"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+<title>StudyHub Manager</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#0f1923;--surface:#182130;--surface2:#1e2d40;--surface3:#243349;
+  --border:#2a3f58;--accent:#00c896;--accent-dim:rgba(0,200,150,0.12);
+  --accent2:#f97316;--accent3:#6366f1;--warn:#f59e0b;--red:#ef4444;
+  --text:#e8f0f8;--text2:#8fa3be;--text3:#4d6680;
+  --font:'Nunito',sans-serif;--mono:'JetBrains Mono',monospace;
+  --radius:14px;--radius-sm:9px;
+  --bottom-nav:64px;--safe-bottom:env(safe-area-inset-bottom,0px);
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font);}
+button{font-family:var(--font);cursor:pointer;border:none;outline:none;}
+input,select{font-family:var(--font);outline:none;}
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* ── Login Screen ── */
+#login-screen{
+  position:fixed;inset:0;background:var(--bg);z-index:500;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:20px;
+}
+.login-logo{text-align:center;margin-bottom:32px;}
+.login-logo-title{font-size:32px;font-weight:900;color:var(--accent);letter-spacing:-1px;}
+.login-logo-sub{font-size:12px;color:var(--text3);font-weight:700;letter-spacing:2px;text-transform:uppercase;margin-top:4px;}
+.user-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;width:100%;max-width:420px;margin-bottom:24px;}
+.user-card{
+  background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);
+  padding:20px 12px;cursor:pointer;transition:all 0.15s;text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+}
+.user-card:active{transform:scale(0.96);}
+.user-card.selected{border-color:var(--accent);background:var(--accent-dim);}
+.user-avatar{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;color:#0f1923;margin-bottom:2px;}
+.user-name{font-size:14px;font-weight:800;}
+.user-role{font-size:10px;color:var(--text3);font-weight:700;text-transform:uppercase;letter-spacing:0.5px;}
+
+.pin-section{width:100%;max-width:280px;}
+.pin-label{font-size:12px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;text-align:center;}
+.pin-dots{display:flex;gap:10px;justify-content:center;margin-bottom:16px;}
+.pin-dot{width:14px;height:14px;border-radius:50%;background:var(--border);transition:all 0.15s;}
+.pin-dot.filled{background:var(--accent);box-shadow:0 0 8px var(--accent);}
+.pin-keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.pin-key{
+  padding:16px;border-radius:var(--radius-sm);background:var(--surface2);
+  border:1.5px solid var(--border);color:var(--text);font-size:20px;font-weight:800;
+  cursor:pointer;transition:all 0.1s;text-align:center;user-select:none;
+}
+.pin-key:active{transform:scale(0.92);background:var(--surface3);}
+.pin-key.del{font-size:16px;color:var(--text2);}
+.pin-error{text-align:center;font-size:12px;color:var(--red);font-weight:700;margin-top:8px;min-height:16px;}
+.pin-back{background:none;border:none;color:var(--text3);font-size:13px;font-weight:700;cursor:pointer;margin-top:12px;width:100%;text-align:center;}
+.pin-back:hover{color:var(--text);}
+
+/* ── Layout ── */
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh;}
+.screen{display:none;flex:1;flex-direction:column;overflow:hidden;}
+.screen.active{display:flex;}
+.scroll-area{flex:1;overflow-y:auto;padding:12px 14px 80px;-webkit-overflow-scrolling:touch;}
+
+/* ── Top Bar ── */
+.topbar{
+  background:var(--surface);padding:10px 14px 8px;
+  padding-top:calc(10px + env(safe-area-inset-top,0px));
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;flex-shrink:0;
+}
+.topbar-left{display:flex;align-items:center;gap:8px;}
+.topbar-logo{font-size:18px;font-weight:900;color:var(--accent);letter-spacing:-0.5px;}
+.topbar-clock{font-family:var(--mono);font-size:12px;color:var(--accent);background:var(--accent-dim);padding:4px 9px;border-radius:20px;border:1px solid rgba(0,200,150,0.2);}
+.topbar-btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 14px;border-radius:20px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:5px;transition:all 0.15s;}
+.topbar-btn:active{transform:scale(0.95);}
+.topbar-btn.accent{background:var(--accent);color:#0f1923;border-color:var(--accent);}
+
+/* User badge in topbar */
+.topbar-user{display:flex;align-items:center;gap:6px;padding:5px 10px 5px 5px;background:var(--surface2);border:1px solid var(--border);border-radius:20px;cursor:pointer;}
+.topbar-user-dot{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#0f1923;}
+.topbar-user-name{font-size:12px;font-weight:700;}
+
+/* Sync status */
+#sync-status{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text3);padding:4px 8px;background:var(--surface2);border-radius:20px;}
+#sync-dot{width:7px;height:7px;border-radius:50%;background:var(--text3);flex-shrink:0;transition:background 0.3s;}
+#sync-text{max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+
+/* ── Bottom Nav ── */
+.bottom-nav{
+  display:flex;background:var(--surface);border-top:1px solid var(--border);
+  height:calc(var(--bottom-nav) + var(--safe-bottom));
+  padding-bottom:var(--safe-bottom);flex-shrink:0;position:relative;z-index:50;
+}
+.nav-tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;color:var(--text3);transition:all 0.2s;padding:8px 0;position:relative;}
+.nav-tab.active{color:var(--accent);}
+.nav-tab.active::before{content:'';position:absolute;top:0;left:30%;right:30%;height:2px;background:var(--accent);border-radius:0 0 3px 3px;}
+.nav-tab .icon{font-size:20px;line-height:1;}
+.nav-tab .label{font-size:10px;font-weight:700;letter-spacing:0.3px;}
+.nav-badge{position:absolute;top:6px;right:calc(50% - 18px);background:var(--red);color:#fff;font-size:9px;font-weight:800;min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 3px;font-family:var(--mono);}
+
+/* ── Cards ── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;}
+.card-header{padding:12px 14px 8px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.card-title{font-size:13px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:0.8px;}
+
+/* ── Stat Cards ── */
+.stats-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px;position:relative;overflow:hidden;}
+.stat-card::after{content:'';position:absolute;bottom:0;left:0;right:0;height:3px;}
+.stat-card.c1::after{background:var(--accent);}
+.stat-card.c2::after{background:var(--accent3);}
+.stat-card.c3::after{background:var(--warn);}
+.stat-card.c4::after{background:var(--red);}
+.stat-emoji{font-size:22px;margin-bottom:6px;display:block;}
+.stat-val{font-size:26px;font-weight:900;letter-spacing:-1px;line-height:1;}
+.stat-card.c1 .stat-val{color:var(--accent);}
+.stat-card.c2 .stat-val{color:var(--accent3);}
+.stat-card.c3 .stat-val{color:var(--warn);}
+.stat-card.c4 .stat-val{color:var(--red);}
+.stat-lbl{font-size:11px;color:var(--text2);margin-top:3px;font-weight:700;}
+.stat-sub{font-size:10px;color:var(--text3);margin-top:1px;}
+
+/* ── Seat Grid ── */
+.seat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;}
+@media(max-width:400px){.seat-grid{grid-template-columns:repeat(2,1fr);}}
+@media(min-width:600px){.seat-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));}}
+@media(min-width:900px){.seat-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));}}
+.seat-tile{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);padding:13px;cursor:pointer;transition:all 0.15s;user-select:none;display:flex;flex-direction:column;}
+.seat-tile:active{transform:scale(0.97);}
+.seat-tile.available{border-color:rgba(0,200,150,0.3);}
+.seat-tile.occupied{border-color:rgba(99,102,241,0.4);background:rgba(99,102,241,0.05);}
+.seat-tile.reserved{border-color:rgba(245,158,11,0.3);}
+.seat-tile.maintenance{border-color:rgba(239,68,68,0.25);opacity:0.7;}
+.seat-tile-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:8px;}
+.seat-number{font-family:var(--mono);font-size:10px;color:var(--text3);}
+.seat-status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.seat-status-dot.available{background:var(--accent);box-shadow:0 0 6px var(--accent);}
+.seat-status-dot.occupied{background:var(--accent3);box-shadow:0 0 6px var(--accent3);animation:blink 1.5s infinite;}
+.seat-status-dot.reserved{background:var(--warn);}
+.seat-status-dot.maintenance{background:var(--red);}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:0.3;}}
+.seat-name{font-size:14px;font-weight:800;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.seat-type-lbl{font-size:10px;color:var(--text3);margin-bottom:8px;}
+.seat-status-badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;padding:3px 8px;border-radius:20px;font-family:var(--mono);text-transform:uppercase;letter-spacing:0.5px;}
+.seat-status-badge.available{background:rgba(0,200,150,0.12);color:var(--accent);}
+.seat-status-badge.occupied{background:rgba(99,102,241,0.15);color:var(--accent3);}
+.seat-status-badge.reserved{background:rgba(245,158,11,0.12);color:var(--warn);}
+.seat-status-badge.maintenance{background:rgba(239,68,68,0.12);color:var(--red);}
+.seat-timer{font-family:var(--mono);font-size:18px;font-weight:700;color:var(--accent3);margin:6px 0 2px;letter-spacing:-0.5px;}
+.seat-user-name{font-size:11px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.seat-live-bill{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--accent);margin-top:4px;}
+.seat-rate-lbl{font-size:10px;color:var(--text3);margin-top:2px;}
+
+/* ── Buttons ── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:11px 18px;border-radius:var(--radius-sm);font-weight:800;font-size:14px;transition:all 0.15s;cursor:pointer;}
+.btn:active{transform:scale(0.96);}
+.btn-full{width:100%;}
+.btn-primary{background:var(--accent);color:#0f1923;border:none;}
+.btn-primary:active{background:#00aa80;}
+.btn-danger{background:rgba(239,68,68,0.15);color:var(--red);border:1.5px solid rgba(239,68,68,0.3);}
+.btn-danger:active{background:rgba(239,68,68,0.25);}
+.btn-secondary{background:var(--surface2);color:var(--text);border:1.5px solid var(--border);}
+.btn-secondary:active{border-color:var(--accent);color:var(--accent);}
+.btn-warning{background:rgba(245,158,11,0.15);color:var(--warn);border:1.5px solid rgba(245,158,11,0.3);}
+.btn-sm{padding:7px 13px;font-size:12px;border-radius:8px;}
+
+/* ── Forms ── */
+.form-group{margin-bottom:14px;}
+.form-label{display:block;font-size:11px;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px;}
+.form-input,.form-select{width:100%;padding:12px 14px;background:var(--surface2);border:1.5px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-size:15px;transition:border-color 0.2s;}
+.form-input:focus,.form-select:focus{border-color:var(--accent);}
+.form-select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238fa3be' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.form-input::placeholder{color:var(--text3);}
+
+/* ── Modal / Drawer ── */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:100;display:flex;align-items:flex-end;opacity:0;pointer-events:none;transition:opacity 0.25s;}
+.overlay.open{opacity:1;pointer-events:all;}
+.drawer{background:var(--surface);border-radius:22px 22px 0 0;padding:0 16px calc(20px + var(--safe-bottom));width:100%;max-height:92vh;overflow-y:auto;transform:translateY(100%);transition:transform 0.3s cubic-bezier(0.32,0.72,0,1);}
+.overlay.open .drawer{transform:translateY(0);}
+.drawer-handle{width:36px;height:4px;background:var(--border);border-radius:2px;margin:12px auto 16px;}
+.drawer-title{font-size:18px;font-weight:900;margin-bottom:16px;display:flex;align-items:center;gap:8px;}
+.drawer-title .accent{color:var(--accent);}
+
+/* ── Lists ── */
+.list-item{padding:12px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;}
+.list-item:last-child{border-bottom:none;}
+.list-item-main{flex:1;min-width:0;}
+.list-item-title{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.list-item-sub{font-size:11px;color:var(--text2);margin-top:1px;}
+.list-item-right{text-align:right;flex-shrink:0;}
+.list-item-val{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--accent);}
+.list-item-val.red{color:var(--red);}
+.list-item-val.warn{color:var(--warn);}
+.list-item-val.purple{color:var(--accent3);}
+.list-item-meta{font-size:10px;color:var(--text3);margin-top:1px;}
+
+/* ── Pills ── */
+.pill{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:20px;font-size:10px;font-weight:800;font-family:var(--mono);text-transform:uppercase;}
+.pill-green{background:rgba(0,200,150,0.12);color:var(--accent);}
+.pill-purple{background:rgba(99,102,241,0.15);color:var(--accent3);}
+.pill-warn{background:rgba(245,158,11,0.12);color:var(--warn);}
+.pill-red{background:rgba(239,68,68,0.12);color:var(--red);}
+.pill-blue{background:rgba(59,130,246,0.15);color:#60a5fa;}
+
+/* ── Receipt ── */
+.receipt{background:var(--surface2);border-radius:var(--radius);padding:16px;margin:8px 0;}
+.receipt-row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;font-size:13px;}
+.receipt-row.total{border-top:1px dashed var(--border);padding-top:12px;margin-top:4px;font-size:17px;font-weight:900;}
+.receipt-row .lbl{color:var(--text2);}
+.receipt-row .val{font-family:var(--mono);font-weight:700;}
+.receipt-row.total .val{color:var(--accent);font-size:20px;}
+
+/* ── Segment Control ── */
+.seg-ctrl{display:flex;background:var(--surface2);border-radius:var(--radius-sm);padding:3px;gap:2px;margin-bottom:14px;}
+.seg-btn{flex:1;padding:8px;border:none;background:transparent;color:var(--text3);font-family:var(--font);font-size:12px;font-weight:700;border-radius:7px;transition:all 0.2s;cursor:pointer;}
+.seg-btn.active{background:var(--accent);color:#0f1923;}
+
+/* ── Chart ── */
+.chart-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+.chart-lbl{font-size:11px;color:var(--text2);width:64px;text-align:right;flex-shrink:0;font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.chart-track{flex:1;height:22px;background:var(--surface2);border-radius:4px;overflow:hidden;}
+.chart-fill{height:100%;border-radius:4px;display:flex;align-items:center;padding:0 8px;font-size:10px;font-weight:800;font-family:var(--mono);min-width:24px;transition:width 0.8s ease;}
+.chart-val{font-family:var(--mono);font-size:11px;color:var(--text);width:60px;flex-shrink:0;text-align:right;}
+
+/* ── Empty ── */
+.empty{text-align:center;padding:40px 20px;}
+.empty-icon{font-size:44px;margin-bottom:10px;opacity:0.25;}
+.empty-text{font-size:13px;color:var(--text3);font-weight:600;}
+
+/* ── Section heading ── */
+.sec-heading{font-size:12px;font-weight:800;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin:16px 0 8px;display:flex;align-items:center;justify-content:space-between;}
+
+/* ── Filter chips ── */
+.filter-chips{display:flex;gap:6px;overflow-x:auto;padding:0 0 6px;margin-bottom:10px;-webkit-overflow-scrolling:touch;}
+.filter-chips::-webkit-scrollbar{display:none;}
+.chip{padding:6px 13px;border-radius:20px;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer;border:1.5px solid var(--border);color:var(--text2);background:var(--surface);transition:all 0.15s;}
+.chip.active{background:var(--accent);color:#0f1923;border-color:var(--accent);}
+.chip:active{transform:scale(0.95);}
+
+/* ── Payment Options ── */
+.payment-option{padding:14px;border:1.5px solid var(--border);border-radius:var(--radius-sm);margin-bottom:8px;cursor:pointer;transition:all 0.15s;background:var(--surface2);}
+.payment-option:hover{border-color:var(--accent);background:var(--accent-dim);}
+.payment-option.selected{border-color:var(--accent);background:var(--accent-dim);box-shadow:0 0 0 2px rgba(0,200,150,0.2);}
+.payment-name{font-size:15px;font-weight:700;color:var(--text);margin-bottom:2px;}
+.payment-note{font-size:11px;color:var(--text3);}
+
+/* ── Printer UI ── */
+.printer-status-bar{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:var(--radius-sm);border:1.5px solid var(--border);background:var(--surface2);margin-bottom:14px;}
+.printer-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+.printer-dot.connected{background:var(--accent);box-shadow:0 0 8px var(--accent);animation:blink 2s infinite;}
+.printer-dot.disconnected{background:var(--text3);}
+.printer-dot.connecting{background:var(--warn);animation:blink 0.5s infinite;}
+.printer-dot.error{background:var(--red);}
+.printer-status-text{font-size:14px;font-weight:800;}
+.printer-status-sub{font-size:11px;color:var(--text3);margin-top:2px;}
+
+/* Platform tabs */
+.platform-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px;}
+.platform-tab{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 8px;border-radius:var(--radius);border:1.5px solid var(--border);background:var(--surface2);cursor:pointer;transition:all 0.15s;}
+.platform-tab:active{transform:scale(0.95);}
+.platform-tab.selected{border-color:var(--accent);background:var(--accent-dim);}
+.platform-tab .pt-icon{font-size:28px;}
+.platform-tab .pt-name{font-size:13px;font-weight:800;color:var(--text2);}
+.platform-tab .pt-sub{font-size:10px;color:var(--text3);text-align:center;}
+.platform-tab.selected .pt-name{color:var(--accent);}
+
+/* Connection method cards */
+.conn-cards{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:16px;}
+.conn-card{display:flex;align-items:center;gap:12px;padding:14px;border-radius:var(--radius-sm);border:1.5px solid var(--border);background:var(--surface2);cursor:pointer;transition:all 0.15s;}
+.conn-card:active{transform:scale(0.98);}
+.conn-card.selected{border-color:var(--accent);background:var(--accent-dim);}
+.conn-card .cc-icon{font-size:24px;flex-shrink:0;}
+.conn-card .cc-info{flex:1;}
+.conn-card .cc-name{font-size:14px;font-weight:800;}
+.conn-card .cc-sub{font-size:11px;color:var(--text3);margin-top:2px;}
+.conn-card.selected .cc-name{color:var(--accent);}
+.conn-card .cc-badge{font-size:10px;font-weight:800;padding:2px 8px;border-radius:20px;background:var(--accent-dim);color:var(--accent);}
+
+.printer-log{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;font-family:var(--mono);font-size:11px;height:80px;overflow-y:auto;color:var(--text2);}
+.log-info{color:var(--text2);}
+.log-success{color:var(--accent);}
+.log-warn{color:var(--warn);}
+.log-error{color:var(--red);}
+
+/* ── Info box ── */
+.info-box{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 14px;font-size:12px;color:var(--text2);line-height:1.6;margin-bottom:12px;}
+.info-box.warn{border-color:rgba(245,158,11,0.3);background:rgba(245,158,11,0.06);}
+.info-box.accent{border-color:rgba(0,200,150,0.3);background:rgba(0,200,150,0.06);}
+.info-box strong{color:var(--text);font-weight:800;}
+
+/* ── Tablet / Desktop ── */
+@media(min-width:600px){
+  .stats-row{grid-template-columns:repeat(4,1fr);}
+  .scroll-area{padding:16px 20px 80px;}
+  .topbar{padding:12px 20px 10px;}
+}
+@media(min-width:900px){
+  .bottom-nav{display:none;}
+  #sidebar{display:flex!important;flex-direction:column;width:200px;background:var(--surface);border-right:1px solid var(--border);height:100vh;position:fixed;left:0;top:0;z-index:30;padding-top:env(safe-area-inset-top,0px);}
+  #main-wrap{margin-left:200px;}
+  .screen.active{height:100vh;}
+  .scroll-area{padding-bottom:20px;}
+  .sidebar-logo{padding:20px 16px 16px;border-bottom:1px solid var(--border);}
+  .sidebar-item{display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer;color:var(--text3);font-weight:700;font-size:14px;transition:all 0.15s;border-left:3px solid transparent;}
+  .sidebar-item.active{color:var(--accent);border-left-color:var(--accent);background:rgba(0,200,150,0.06);}
+  .sidebar-item:hover{color:var(--text);background:var(--surface2);}
+  .sidebar-badge{margin-left:auto;background:var(--red);color:#fff;font-size:9px;padding:1px 6px;border-radius:10px;font-family:var(--mono);}
+  .topbar{padding-left:220px;}
+}
+
+/* ── User Management ── */
+.user-list-item{padding:14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;}
+.user-list-item:last-child{border-bottom:none;}
+.user-list-avatar{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:900;color:#0f1923;flex-shrink:0;}
+.user-list-info{flex:1;min-width:0;}
+.user-list-name{font-size:14px;font-weight:700;}
+.user-list-role{font-size:11px;color:var(--text3);margin-top:2px;}
+
+/* ── Report Tables ── */
+.report-table{width:100%;border-collapse:collapse;background:var(--surface);border-radius:var(--radius);overflow:hidden;margin-bottom:16px;}
+.report-table th{padding:12px;text-align:left;font-size:12px;font-weight:800;color:var(--text2);background:var(--surface2);border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:0.5px;}
+.report-table td{padding:12px;font-size:13px;border-bottom:1px solid var(--border);}
+.report-table tr:last-child td{border-bottom:none;}
+
+/* ── Misc ── */
+.divider{border:none;border-top:1px solid var(--border);margin:12px 0;}
+.mt-8{margin-top:8px;}
+.mt-12{margin-top:12px;}
+.gap-row{display:flex;gap:8px;}
+.color-accent{color:var(--accent);}
+.color-warn{color:var(--warn);}
+.color-red{color:var(--red);}
+.fw-900{font-weight:900;}
+.mono{font-family:var(--mono);}
+.text-center{text-align:center;}
+
+/* Install banner */
+#install-banner{position:fixed;bottom:calc(var(--bottom-nav) + var(--safe-bottom) + 10px);left:12px;right:12px;background:var(--surface);border:1.5px solid var(--accent);border-radius:var(--radius);padding:12px 14px;display:flex;align-items:center;gap:10px;z-index:200;box-shadow:0 8px 32px rgba(0,0,0,0.4);animation:slideUp 0.3s ease;}
+@keyframes slideUp{from{transform:translateY(20px);opacity:0}to{transform:translateY(0);opacity:1}}
+#install-banner .ib-text{flex:1;font-size:12px;font-weight:700;color:var(--text);}
+#install-banner .ib-text span{color:var(--accent);}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ LOGIN SCREEN ═══════════════ -->
+<div id="login-screen">
+  <div class="login-logo">
+    <div class="login-logo-title">StudyHub</div>
+    <div class="login-logo-sub">Co-working Manager</div>
+  </div>
+  <!-- Step 1: Pick user -->
+  <div id="login-step-user" style="width:100%;max-width:420px;">
+    <div style="font-size:12px;font-weight:800;color:var(--text3);text-transform:uppercase;letter-spacing:1px;text-align:center;margin-bottom:16px;">Select your account</div>
+    <div class="user-grid" id="user-select-grid"></div>
+  </div>
+  <!-- Step 2: Enter PIN -->
+  <div id="login-step-pin" style="display:none;width:100%;max-width:280px;">
+    <div style="text-align:center;margin-bottom:20px;">
+      <div id="pin-user-avatar" class="user-avatar" style="width:60px;height:60px;font-size:24px;margin:0 auto 8px;"></div>
+      <div style="font-size:16px;font-weight:900;" id="pin-user-name"></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:2px;" id="pin-user-role"></div>
+    </div>
+    <div class="pin-section">
+      <div class="pin-label">Enter PIN</div>
+      <div class="pin-dots" id="pin-dots">
+        <div class="pin-dot"></div><div class="pin-dot"></div>
+        <div class="pin-dot"></div><div class="pin-dot"></div>
+      </div>
+      <div class="pin-keypad">
+        <div class="pin-key" onclick="pinKey('1')">1</div>
+        <div class="pin-key" onclick="pinKey('2')">2</div>
+        <div class="pin-key" onclick="pinKey('3')">3</div>
+        <div class="pin-key" onclick="pinKey('4')">4</div>
+        <div class="pin-key" onclick="pinKey('5')">5</div>
+        <div class="pin-key" onclick="pinKey('6')">6</div>
+        <div class="pin-key" onclick="pinKey('7')">7</div>
+        <div class="pin-key" onclick="pinKey('8')">8</div>
+        <div class="pin-key" onclick="pinKey('9')">9</div>
+        <div class="pin-key" onclick="pinClear()" style="font-size:13px;color:var(--text3);">CLR</div>
+        <div class="pin-key" onclick="pinKey('0')">0</div>
+        <div class="pin-key del" onclick="pinBackspace()">⌫</div>
+      </div>
+      <div class="pin-error" id="pin-error"></div>
+      <button class="pin-back" onclick="showUserSelect()">← Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ SIDEBAR ═══════════════ -->
+<div id="sidebar" style="display:none;">
+  <div class="sidebar-logo">
+    <div style="font-size:20px;font-weight:900;color:var(--accent);">StudyHub</div>
+    <div style="font-size:10px;color:var(--text3);font-weight:700;letter-spacing:1px;text-transform:uppercase;margin-top:2px;">Co-working Manager</div>
+  </div>
+  <div id="sidebar-nav"></div>
+  <div style="padding:16px;border-top:1px solid var(--border);margin-top:auto;">
+    <div id="sidebar-clock" style="font-family:var(--mono);font-size:12px;color:var(--accent);"></div>
+    <div id="sidebar-date" style="font-size:11px;color:var(--text3);margin-top:2px;"></div>
+  </div>
+</div>
+
+<!-- ═══════════════ MAIN APP ═══════════════ -->
+<div id="main-wrap" style="display:flex;flex-direction:column;height:100vh;height:100dvh;">
+<div id="app">
+  <!-- Top Bar -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-logo">Study<span style="color:var(--text2);font-weight:600;">Hub</span></div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <div class="topbar-clock" id="topbar-clock">00:00:00</div>
+      <div id="sync-status">
+        <div id="sync-dot"></div>
+        <span id="sync-text">Local</span>
+      </div>
+      <div class="topbar-user" id="topbar-user-btn" onclick="openUserMenu()">
+        <div class="topbar-user-dot" id="topbar-avatar">?</div>
+        <span class="topbar-user-name" id="topbar-username">—</span>
+      </div>
+      <button class="topbar-btn accent" id="topbar-action-btn" style="display:none;"></button>
+    </div>
+  </div>
+
+  <!-- Screens -->
+  <div id="screen-dashboard" class="screen active"><div class="scroll-area" id="dashboard-content"></div></div>
+  <div id="screen-seats" class="screen"><div class="scroll-area" id="seats-content"></div></div>
+  <div id="screen-sessions" class="screen"><div class="scroll-area" id="sessions-content"></div></div>
+  <div id="screen-reports" class="screen"><div class="scroll-area" id="reports-content"></div></div>
+  <div id="screen-settings" class="screen"><div class="scroll-area" id="settings-content"></div></div>
+  <div id="screen-printer" class="screen"><div class="scroll-area" id="printer-content"></div></div>
+
+  <!-- Bottom Nav -->
+  <nav class="bottom-nav" id="bottom-nav">
+    <div class="nav-tab active" data-screen="dashboard"><span class="icon">⊞</span><span class="label">Dashboard</span></div>
+    <div class="nav-tab" data-screen="seats"><span class="icon">🪑</span><span class="label">Seats</span><span class="nav-badge" id="occ-badge" style="display:none;"></span></div>
+    <div class="nav-tab" data-screen="sessions"><span class="icon">⏱</span><span class="label">Sessions</span></div>
+    <div class="nav-tab" data-screen="reports"><span class="icon">📊</span><span class="label">Reports</span></div>
+    <div class="nav-tab" data-screen="settings"><span class="icon">⚙️</span><span class="label">Settings</span></div>
+    <div class="nav-tab" data-screen="printer"><span class="icon">🖨️</span><span class="label">Printer</span></div>
+  </nav>
+</div>
+</div>
+
+<!-- Overlay / Drawer -->
+<div class="overlay" id="overlay" onclick="closeDrawer()">
+  <div class="drawer" id="drawer" onclick="event.stopPropagation()">
+    <div class="drawer-handle"></div>
+    <div id="drawer-content"></div>
+  </div>
+</div>
+
+<!-- Install Banner -->
+<div id="install-banner" style="display:none;">
+  <span style="font-size:22px;">📲</span>
+  <div class="ib-text">Install <span>StudyHub</span> as an app for offline use!</div>
+  <button class="btn btn-primary btn-sm" id="install-btn">Install</button>
+  <button class="btn btn-secondary btn-sm" onclick="document.getElementById('install-banner').style.display='none'">✕</button>
+</div>
+
+<script src="db.js"></script>
+<script src="printer.js"></script>
+<script>
+// ─── Storage ──────────────────────────────────────────────────────────────────
+const DB = {
+  get(k,def){try{const v=localStorage.getItem(k);return v?JSON.parse(v):def;}catch{return def;}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}
+};
+
+const uid = () => Math.random().toString(36).slice(2,9);
+const SEAT_TYPES = ['Standard Desk','Premium Desk','Private Pod','Meeting Room','Standing Desk','Lounge Seat'];
+
+// ─── State ────────────────────────────────────────────────────────────────────
+let state = {
+  seats: DB.get('sh_seats', [
+    {id:'s1',name:'Desk 01',type:'Standard Desk',status:'available',rateId:'r1',session:null},
+    {id:'s2',name:'Desk 02',type:'Standard Desk',status:'available',rateId:'r1',session:null},
+    {id:'s3',name:'Desk 03',type:'Premium Desk',status:'occupied',rateId:'r2',session:{id:uid(),user:'Maria Santos',startTime:Date.now()-4500000}},
+    {id:'s4',name:'Pod A',type:'Private Pod',status:'occupied',rateId:'r3',session:{id:uid(),user:'Juan dela Cruz',startTime:Date.now()-7200000}},
+    {id:'s5',name:'Pod B',type:'Private Pod',status:'available',rateId:'r3',session:null},
+    {id:'s6',name:'Standing 01',type:'Standing Desk',status:'available',rateId:'r1',session:null},
+    {id:'s7',name:'Meeting Rm 1',type:'Meeting Room',status:'reserved',rateId:'r4',session:null},
+    {id:'s8',name:'Desk 04',type:'Standard Desk',status:'maintenance',rateId:'r1',session:null},
+  ]),
+  rates: DB.get('sh_rates', [
+    {id:'r1',name:'Standard',perHour:35,minCharge:35},
+    {id:'r2',name:'Premium',perHour:55,minCharge:55},
+    {id:'r3',name:'Private Pod',perHour:80,minCharge:80},
+    {id:'r4',name:'Meeting Room',perHour:200,minCharge:200},
+  ]),
+  sessions: DB.get('sh_sessions', []),
+  currentScreen: 'dashboard',
+  reportTab: 'today',
+  seatFilter: 'all',
+  paymentTypes: getPaymentTypes(),
+  currentUser: getCurrentUser(),
+};
+
+// ─── Firebase Config ──────────────────────────────────────────────────────────
+const firebaseConfig = {
+  apiKey: "AIzaSyBlGHfc916HTzQsa5Io_mcRUA8HxnUhCbk",
+  authDomain: "studyhub-7d67d.firebaseapp.com",
+  projectId: "studyhub-7d67d",
+  storageBucket: "studyhub-7d67d.firebasestorage.app",
+  messagingSenderId: "904508619714",
+  appId: "1:904508619714:web:8904bd8a1d6bf8488b345b"
+};
+
+// ─── Save ─────────────────────────────────────────────────────────────────────
+const save = () => {
+  DB.set('sh_seats', state.seats);
+  DB.set('sh_rates', state.rates);
+  DB.set('sh_sessions', state.sessions);
+  if (window.FirebaseDB && window.FirebaseDB.configured) {
+    state.seats.forEach(seat => window.FirebaseDB.set('seats', seat.id, seat));
+    state.rates.forEach(rate => window.FirebaseDB.set('rates', rate.id, rate));
+    state.sessions.slice(0,200).forEach(session => window.FirebaseDB.set('sessions', session.id, session));
+  }
+};
+
+// ─── Firebase Init ────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', async () => {
+  // Show login first
+  renderLoginUsers();
+
+  // Restore session if previously logged in
+  const savedUser = getCurrentUser();
+  if (savedUser) {
+    loginUser(savedUser, false); // skip pin
+  }
+
+  try {
+    await window.FirebaseDB.init(firebaseConfig);
+    // Real-time listeners
+    window.FirebaseDB.listen('seats', (col, docs) => {
+      if (docs.length > 0) { state.seats = docs; DB.set('sh_seats', docs); renderScreen(state.currentScreen); }
+    });
+    window.FirebaseDB.listen('sessions', (col, docs) => {
+      if (docs.length > 0) { state.sessions = docs; DB.set('sh_sessions', docs); }
+    });
+    window.FirebaseDB.listen('rates', (col, docs) => {
+      if (docs.length > 0) { state.rates = docs; DB.set('sh_rates', docs); }
+    });
+  } catch (e) {
+    console.warn('Firebase not available, using local storage only:', e.message);
+    document.getElementById('sync-text').textContent = 'Local only';
+  }
+});
+
+// ═══════════════════ LOGIN SYSTEM ════════════════════════════════════════════
+
+let _loginSelectedUser = null;
+let _pinEntry = '';
+
+function renderLoginUsers() {
+  const users = getUsers();
+  const grid = document.getElementById('user-select-grid');
+  if (!grid) return;
+  grid.innerHTML = users.map(u => `
+    <div class="user-card" onclick="selectLoginUser('${u.id}')">
+      <div class="user-avatar" style="background:${u.color||'#00c896'};">${u.name.charAt(0).toUpperCase()}</div>
+      <div class="user-name">${u.name}</div>
+      <div class="user-role">${u.role}</div>
+    </div>
+  `).join('');
+}
+
+function selectLoginUser(userId) {
+  const users = getUsers();
+  _loginSelectedUser = users.find(u => u.id === userId);
+  if (!_loginSelectedUser) return;
+  _pinEntry = '';
+  document.getElementById('login-step-user').style.display = 'none';
+  document.getElementById('login-step-pin').style.display = '';
+  document.getElementById('pin-user-name').textContent = _loginSelectedUser.name;
+  document.getElementById('pin-user-role').textContent = _loginSelectedUser.role;
+  const av = document.getElementById('pin-user-avatar');
+  av.textContent = _loginSelectedUser.name.charAt(0).toUpperCase();
+  av.style.background = _loginSelectedUser.color || '#00c896';
+  document.getElementById('pin-error').textContent = '';
+  updatePinDots();
+}
+
+function showUserSelect() {
+  _loginSelectedUser = null;
+  _pinEntry = '';
+  document.getElementById('login-step-pin').style.display = 'none';
+  document.getElementById('login-step-user').style.display = '';
+}
+
+function pinKey(digit) {
+  if (_pinEntry.length >= 4) return;
+  _pinEntry += digit;
+  updatePinDots();
+  if (_pinEntry.length === 4) setTimeout(checkPin, 150);
+}
+
+function pinBackspace() {
+  _pinEntry = _pinEntry.slice(0,-1);
+  updatePinDots();
+  document.getElementById('pin-error').textContent = '';
+}
+
+function pinClear() {
+  _pinEntry = '';
+  updatePinDots();
+  document.getElementById('pin-error').textContent = '';
+}
+
+function updatePinDots() {
+  document.querySelectorAll('.pin-dot').forEach((dot, i) => {
+    dot.classList.toggle('filled', i < _pinEntry.length);
+  });
+}
+
+function checkPin() {
+  if (!_loginSelectedUser) return;
+  if (_pinEntry === _loginSelectedUser.pin) {
+    document.getElementById('pin-error').textContent = '';
+    loginUser(_loginSelectedUser, true);
+  } else {
+    document.getElementById('pin-error').textContent = 'Incorrect PIN. Try again.';
+    _pinEntry = '';
+    updatePinDots();
+    // Shake animation
+    const section = document.querySelector('.pin-section');
+    section.style.animation = 'none';
+    section.offsetHeight;
+    section.style.animation = 'shake 0.3s ease';
+  }
+}
+
+function loginUser(user, saveToDB = true) {
+  state.currentUser = user;
+  if (saveToDB) saveCurrentUser(user);
+  // Hide login, show app
+  document.getElementById('login-screen').style.display = 'none';
+  updateTopbarUser(user);
+  renderScreen(state.currentScreen);
+}
+
+function updateTopbarUser(user) {
+  if (!user) return;
+  const av = document.getElementById('topbar-avatar');
+  const nm = document.getElementById('topbar-username');
+  if (av) { av.textContent = user.name.charAt(0).toUpperCase(); av.style.background = user.color || '#00c896'; }
+  if (nm) nm.textContent = user.name;
+}
+
+function openUserMenu() {
+  const user = state.currentUser;
+  if (!user) return;
+  openDrawer(`
+    <div class="drawer-title">👤 <span class="accent">${user.name}</span></div>
+    <div style="background:var(--accent-dim);border:1px solid rgba(0,200,150,0.2);border-radius:var(--radius-sm);padding:12px;margin-bottom:16px;">
+      <div style="font-size:13px;color:var(--text2);">Role: <strong style="color:var(--text);">${user.role.charAt(0).toUpperCase()+user.role.slice(1)}</strong></div>
+      <div style="font-size:12px;color:var(--text3);margin-top:4px;">Logged in as ${user.name}</div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      ${user.role === 'admin' ? `<button class="btn btn-secondary btn-full" onclick="closeDrawer();navigate('settings');">⚙️ Settings</button>` : ''}
+      <button class="btn btn-danger btn-full" onclick="logoutUser()">🚪 Sign Out</button>
+      <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Cancel</button>
+    </div>
+  `);
+}
+
+function logoutUser() {
+  clearCurrentUser();
+  state.currentUser = null;
+  closeDrawer();
+  _pinEntry = '';
+  _loginSelectedUser = null;
+  showUserSelect();
+  document.getElementById('login-screen').style.display = 'flex';
+}
+
+// Add shake keyframe
+const shakeStyle = document.createElement('style');
+shakeStyle.textContent = `@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}`;
+document.head.appendChild(shakeStyle);
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+const fmt = n => `₱${Number(n).toFixed(2)}`;
+const fmtTime = s => {
+  const h=Math.floor(s/3600).toString().padStart(2,'0');
+  const m=Math.floor((s%3600)/60).toString().padStart(2,'0');
+  const sc=(s%60).toString().padStart(2,'0');
+  return `${h}:${m}:${sc}`;
+};
+const fmtDate = d => new Date(d).toLocaleString('en-PH',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const getRate = id => state.rates.find(r=>r.id===id)||state.rates[0]||{perHour:35,minCharge:35,name:'?'};
+const calcBill = (seat, now) => {
+  if(!seat.session) return 0;
+  const rate = getRate(seat.rateId);
+  const hrs = (now - seat.session.startTime)/1000/3600;
+  return Math.max(rate.minCharge, hrs * rate.perHour);
+};
+const occupied = () => state.seats.filter(s=>s.status==='occupied');
+const todaySessions = () => {
+  const today = new Date().toDateString();
+  return state.sessions.filter(s=>new Date(s.endTime).toDateString()===today);
+};
+
+// ─── Clock ────────────────────────────────────────────────────────────────────
+let _now = Date.now();
+setInterval(() => {
+  _now = Date.now();
+  const t = new Date(_now).toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const cl = document.getElementById('topbar-clock');
+  if(cl) cl.textContent = t;
+  const sc = document.getElementById('sidebar-clock');
+  const sd = document.getElementById('sidebar-date');
+  if(sc) sc.textContent = t;
+  if(sd) sd.textContent = new Date(_now).toLocaleDateString('en-PH',{weekday:'short',month:'short',day:'numeric'});
+  document.querySelectorAll('[data-timer-seat]').forEach(el => {
+    const seat = state.seats.find(s=>s.id===el.dataset.timerSeat);
+    if(seat&&seat.session) el.textContent = fmtTime(Math.floor((_now-seat.session.startTime)/1000));
+  });
+  document.querySelectorAll('[data-bill-seat]').forEach(el => {
+    const seat = state.seats.find(s=>s.id===el.dataset.billSeat);
+    if(seat&&seat.session) el.textContent = fmt(calcBill(seat,_now));
+  });
+  const occ = occupied().length;
+  const badge = document.getElementById('occ-badge');
+  if(badge){badge.style.display=occ?'flex':'none';badge.textContent=occ;}
+}, 1000);
+
+// ─── Navigation ───────────────────────────────────────────────────────────────
+const SCREENS = ['dashboard','seats','sessions','reports','settings','printer'];
+const NAV_LABELS = {
+  dashboard:{icon:'⊞',label:'Dashboard'},seats:{icon:'🪑',label:'Seats'},
+  sessions:{icon:'⏱',label:'Sessions'},reports:{icon:'📊',label:'Reports'},
+  settings:{icon:'⚙️',label:'Settings'},printer:{icon:'🖨️',label:'Printer'}
+};
+
+function navigate(screen) {
+  state.currentScreen = screen;
+  SCREENS.forEach(s => {
+    document.getElementById('screen-'+s).classList.toggle('active', s===screen);
+  });
+  document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.screen===screen));
+  document.querySelectorAll('.sidebar-item').forEach(el => el.classList.toggle('active', el.dataset.screen===screen));
+  const ab = document.getElementById('topbar-action-btn');
+  if(screen==='seats'){ab.style.display='flex';ab.textContent='+ Seat';ab.onclick=()=>openSeatForm();}
+  else if(screen==='settings'){ab.style.display='flex';ab.textContent='+ Rate';ab.onclick=()=>openRateForm();}
+  else if(screen==='printer'){ab.style.display='flex';ab.textContent='🖨️ Test';ab.onclick=()=>printerTestPrint();}
+  else ab.style.display='none';
+  renderScreen(screen);
+}
+
+document.querySelectorAll('.nav-tab').forEach(el => el.addEventListener('click',()=>navigate(el.dataset.screen)));
+
+function buildSidebar() {
+  const nav = document.getElementById('sidebar-nav');
+  if(!nav) return;
+  nav.innerHTML = SCREENS.map(s=>`
+    <div class="sidebar-item ${s===state.currentScreen?'active':''}" data-screen="${s}" onclick="navigate('${s}')">
+      <span style="font-size:18px;">${NAV_LABELS[s].icon}</span>
+      <span>${NAV_LABELS[s].label}</span>
+      ${s==='seats'?`<span class="sidebar-badge" style="display:none;" id="sb-occ"></span>`:''}
+    </div>
+  `).join('');
+}
+buildSidebar();
+
+// ─── Drawer ───────────────────────────────────────────────────────────────────
+function openDrawer(html){document.getElementById('drawer-content').innerHTML=html;document.getElementById('overlay').classList.add('open');document.body.style.overflow='hidden';}
+function closeDrawer(){document.getElementById('overlay').classList.remove('open');document.body.style.overflow='';}
+
+// ─── Render ───────────────────────────────────────────────────────────────────
+function renderScreen(s) {
+  if(s==='dashboard') renderDashboard();
+  else if(s==='seats') renderSeats();
+  else if(s==='sessions') renderSessions();
+  else if(s==='reports') renderReports();
+  else if(s==='settings') renderSettings();
+  else if(s==='printer') renderPrinterScreen();
+}
+
+// ── DASHBOARD ────────────────────────────────────────────────────────────────
+function renderDashboard() {
+  const occ = occupied();
+  const avail = state.seats.filter(s=>s.status==='available');
+  const todayS = todaySessions();
+  const todayRev = todayS.reduce((a,s)=>a+(s.finalTotal||s.bill),0);
+  const liveRev = occ.reduce((a,s)=>a+calcBill(s,_now),0);
+  const el = document.getElementById('dashboard-content');
+  el.innerHTML = `
+    <div class="stats-row">
+      <div class="stat-card c1"><span class="stat-emoji">🪑</span><div class="stat-val">${state.seats.length}</div><div class="stat-lbl">Total Seats</div><div class="stat-sub">${avail.length} available</div></div>
+      <div class="stat-card c2"><span class="stat-emoji">👤</span><div class="stat-val">${occ.length}</div><div class="stat-lbl">Occupied</div><div class="stat-sub">right now</div></div>
+      <div class="stat-card c3"><span class="stat-emoji">📋</span><div class="stat-val">${todayS.length}</div><div class="stat-lbl">Sessions</div><div class="stat-sub">today</div></div>
+      <div class="stat-card c4"><span class="stat-emoji">💰</span><div class="stat-val">${fmt(todayRev+liveRev).replace('₱','')}</div><div class="stat-lbl">Revenue</div><div class="stat-sub">₱ today</div></div>
+    </div>
+    <div class="sec-heading">Live Seat Map <span class="color-accent" style="font-size:10px;cursor:pointer;" onclick="navigate('seats')">View All →</span></div>
+    <div class="seat-grid">${state.seats.map(seat=>seatTileHTML(seat)).join('')}</div>
+    ${todayS.length>0?`
+      <div class="sec-heading" style="margin-top:20px;">Recent Sessions <span class="color-accent" style="font-size:10px;cursor:pointer;" onclick="navigate('reports')">Full Report →</span></div>
+      <div class="card">
+        ${todayS.slice(0,5).map(s=>`
+          <div class="list-item">
+            <div class="list-item-main">
+              <div class="list-item-title">${s.seatName} <span class="pill pill-purple">${s.seatType.split(' ')[0]}</span></div>
+              <div class="list-item-sub">${s.user} · ${(s.elapsed*60).toFixed(0)}min</div>
+            </div>
+            <div class="list-item-right"><div class="list-item-val">${fmt(s.finalTotal||s.bill)}</div><div class="list-item-meta">${fmtDate(s.endTime)}</div></div>
+          </div>
+        `).join('')}
+      </div>
+    `:''}
+  `;
+}
+
+function seatTileHTML(seat) {
+  const elapsed = seat.session ? Math.floor((_now-seat.session.startTime)/1000) : 0;
+  const bill = calcBill(seat, _now);
+  const rate = getRate(seat.rateId);
+  return `
+    <div class="seat-tile ${seat.status}" data-seat-id="${seat.id}" onclick="handleSeatTap('${seat.id}')">
+      <div class="seat-tile-top">
+        <span class="seat-number">#${seat.id.toUpperCase()}</span>
+        <span class="seat-status-dot ${seat.status}"></span>
+      </div>
+      <div class="seat-name">${seat.name}</div>
+      <div class="seat-type-lbl">${seat.type}</div>
+      <span class="seat-status-badge ${seat.status}">${seat.status}</span>
+      ${seat.status==='occupied'&&seat.session?`
+        <div class="seat-timer" data-timer-seat="${seat.id}">${fmtTime(elapsed)}</div>
+        <div class="seat-user-name">👤 ${seat.session.user}</div>
+        <div class="seat-live-bill" data-bill-seat="${seat.id}">${fmt(bill)}</div>
+        <div class="seat-rate-lbl">${fmt(rate.perHour)}/hr</div>
+      `:`<div class="seat-rate-lbl" style="margin-top:6px;">${fmt(rate.perHour)}/hr</div>`}
+    </div>`;
+}
+
+function handleSeatTap(seatId) {
+  const seat = state.seats.find(s=>s.id===seatId);
+  if(seat) openSeatDetail(seat);
+}
+
+// ── SEATS ─────────────────────────────────────────────────────────────────────
+function renderSeats() {
+  const f = state.seatFilter;
+  const filtered = f==='all' ? state.seats : state.seats.filter(s=>s.status===f);
+  document.getElementById('seats-content').innerHTML = `
+    <div class="filter-chips">
+      ${['all','available','occupied','reserved','maintenance'].map(x=>`
+        <div class="chip ${f===x?'active':''}" onclick="setSeatFilter('${x}')">${x.charAt(0).toUpperCase()+x.slice(1)} ${x!=='all'?`(${state.seats.filter(s=>s.status===x).length})`:''}</div>
+      `).join('')}
+    </div>
+    <div class="seat-grid">${filtered.map(s=>seatTileHTML(s)).join('')}</div>
+  `;
+}
+function setSeatFilter(f){state.seatFilter=f;renderSeats();}
+
+// ── SESSIONS ──────────────────────────────────────────────────────────────────
+function renderSessions() {
+  const active = state.seats.filter(s=>s.status==='occupied'&&s.session);
+  const el = document.getElementById('sessions-content');
+  el.innerHTML = `
+    <div class="sec-heading">🟢 Active Sessions (${active.length})</div>
+    ${active.length===0?`<div class="empty"><div class="empty-icon">⏱</div><div class="empty-text">No active sessions</div></div>`:`
+      <div class="card" style="margin-bottom:16px;">
+        ${active.map(seat=>{
+          const elapsed = Math.floor((_now-seat.session.startTime)/1000);
+          const rate = getRate(seat.rateId);
+          return `
+            <div class="list-item">
+              <div class="list-item-main">
+                <div class="list-item-title">${seat.name} <span class="pill pill-green">${seat.type.split(' ')[0]}</span></div>
+                <div class="list-item-sub">👤 ${seat.session.user} · ${fmt(rate.perHour)}/hr</div>
+                <div style="margin-top:4px;font-family:var(--mono);font-size:15px;color:var(--accent3);" data-timer-seat="${seat.id}">${fmtTime(elapsed)}</div>
+              </div>
+              <div class="list-item-right">
+                <div class="list-item-val purple" data-bill-seat="${seat.id}">${fmt(calcBill(seat,_now))}</div>
+                <button class="btn btn-danger btn-sm" style="margin-top:6px;" onclick="confirmEndSession('${seat.id}')">End</button>
+              </div>
+            </div>`;
+        }).join('')}
+      </div>
+    `}
+    <div class="sec-heading">📋 Session History (${state.sessions.length})</div>
+    ${state.sessions.length===0?`<div class="empty"><div class="empty-icon">📋</div><div class="empty-text">No completed sessions yet</div></div>`:`
+      <div class="card">
+        ${state.sessions.slice(0,50).map(s=>`
+          <div class="list-item">
+            <div class="list-item-main">
+              <div class="list-item-title">${s.seatName} <span class="pill pill-purple">${s.seatType.split(' ')[0]}</span></div>
+              <div class="list-item-sub">👤 ${s.user} · ${(s.elapsed*60).toFixed(0)}min · ${s.rateName}</div>
+              <div class="list-item-meta">${fmtDate(s.startTime)} → ${fmtDate(s.endTime)}</div>
+            </div>
+            <div class="list-item-right"><div class="list-item-val">${fmt(s.finalTotal||s.bill)}</div></div>
+          </div>
+        `).join('')}
+      </div>
+    `}
+  `;
+}
+
+// ── REPORTS ───────────────────────────────────────────────────────────────────
+function renderReports() {
+  const now = new Date();
+  let fs = [];
+  if (state.reportTab==='today') fs = state.sessions.filter(s=>new Date(s.endTime).toDateString()===now.toDateString());
+  else if (state.reportTab==='week') { const w=new Date(now);w.setDate(w.getDate()-7);fs=state.sessions.filter(s=>new Date(s.endTime)>=w); }
+  else if (state.reportTab==='month') fs = state.sessions.filter(s=>{const d=new Date(s.endTime);return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();});
+  else fs = state.sessions;
+
+  const totalRev = fs.reduce((a,s)=>a+(s.finalTotal||s.bill),0);
+  const totalHrs = fs.reduce((a,s)=>a+s.elapsed,0);
+  const totalDiscount = fs.reduce((a,s)=>a+(s.discountAmount||0),0);
+  const payBreak = {};
+  state.paymentTypes.forEach(pt=>{payBreak[pt.id]={name:pt.name,count:0,total:0};});
+  fs.forEach(s=>{if(s.paymentType&&payBreak[s.paymentType]){payBreak[s.paymentType].count++;payBreak[s.paymentType].total+=(s.finalTotal||s.bill);}});
+  const typeBreak = {};
+  fs.forEach(s=>{if(!typeBreak[s.seatType])typeBreak[s.seatType]={count:0,revenue:0};typeBreak[s.seatType].count++;typeBreak[s.seatType].revenue+=(s.finalTotal||s.bill);});
+
+  document.getElementById('reports-content').innerHTML = `
+    <div class="seg-ctrl">
+      ${[['today','Today'],['week','7 Days'],['month','Month'],['all','All']].map(([v,l])=>`
+        <button class="seg-btn ${state.reportTab===v?'active':''}" onclick="setReportTab('${v}')">${l}</button>
+      `).join('')}
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:14px;">
+      <button class="btn btn-primary" style="flex:1;" onclick="printEndOfDayReport()">🖨️ Print Report</button>
+      <button class="btn btn-secondary" onclick="exportToCSV()">📥 Export CSV</button>
+    </div>
+    <div class="stats-row">
+      <div class="stat-card c1"><span class="stat-emoji">💰</span><div class="stat-val">${fmt(totalRev).replace('₱','')}</div><div class="stat-lbl">Revenue</div><div class="stat-sub">₱ total</div></div>
+      <div class="stat-card c2"><span class="stat-emoji">📋</span><div class="stat-val">${fs.length}</div><div class="stat-lbl">Sessions</div><div class="stat-sub">completed</div></div>
+      <div class="stat-card c3"><span class="stat-emoji">⏱</span><div class="stat-val">${totalHrs.toFixed(1)}</div><div class="stat-lbl">Hours</div><div class="stat-sub">billed</div></div>
+      <div class="stat-card c4"><span class="stat-emoji">📉</span><div class="stat-val">${fmt(totalDiscount).replace('₱','')}</div><div class="stat-lbl">Discount</div><div class="stat-sub">₱ given</div></div>
+    </div>
+    <div class="sec-heading">Payment Method Breakdown</div>
+    <div class="card" style="margin-bottom:16px;">
+      ${Object.values(payBreak).map(p=>`
+        <div class="list-item">
+          <div class="list-item-main"><div class="list-item-title">${p.name}</div><div class="list-item-sub">${p.count} transaction(s)</div></div>
+          <div class="list-item-val">₱${p.total.toFixed(2)}</div>
+        </div>`).join('')}
+    </div>
+    <div class="sec-heading">Revenue by Seat Type</div>
+    <div class="card" style="margin-bottom:16px;padding:12px 14px;">
+      ${Object.entries(typeBreak).sort((a,b)=>b[1].revenue-a[1].revenue).map(([type,data])=>{
+        const pct = totalRev>0?(data.revenue/totalRev*100).toFixed(0):0;
+        return `<div class="chart-row"><div class="chart-lbl">${type}</div><div class="chart-track"><div class="chart-fill" style="width:${pct}%;background:linear-gradient(90deg,var(--accent3),var(--accent));color:#0f1923;">${data.count}x</div></div><div class="chart-val">₱${data.revenue.toFixed(2)}</div></div>`;
+      }).join('')}
+    </div>
+    <div class="sec-heading">Session Details (${fs.length})</div>
+    <div style="overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;background:var(--surface);border-radius:var(--radius);overflow:hidden;">
+        <thead><tr style="background:var(--surface2);">
+          <th style="padding:10px;text-align:left;font-size:11px;color:var(--text2);border-bottom:1px solid var(--border);">Seat</th>
+          <th style="padding:10px;text-align:left;font-size:11px;color:var(--text2);border-bottom:1px solid var(--border);">Customer</th>
+          <th style="padding:10px;text-align:left;font-size:11px;color:var(--text2);border-bottom:1px solid var(--border);">Duration</th>
+          <th style="padding:10px;text-align:left;font-size:11px;color:var(--text2);border-bottom:1px solid var(--border);">Payment</th>
+          <th style="padding:10px;text-align:left;font-size:11px;color:var(--text2);border-bottom:1px solid var(--border);">Amount</th>
+          <th style="padding:10px;text-align:left;font-size:11px;color:var(--text2);border-bottom:1px solid var(--border);">Staff</th>
+        </tr></thead>
+        <tbody>
+          ${fs.slice(0,50).map(s=>`
+            <tr style="border-bottom:1px solid var(--border);">
+              <td style="padding:10px;font-size:13px;">${s.seatName}</td>
+              <td style="padding:10px;font-size:13px;color:var(--text2);">${s.user}</td>
+              <td style="padding:10px;font-size:13px;font-family:var(--mono);">${(s.elapsed*60).toFixed(0)}min</td>
+              <td style="padding:10px;font-size:12px;"><span class="pill ${s.paymentType==='cash'?'pill-green':'pill-purple'}">${s.paymentTypeName||'N/A'}</span></td>
+              <td style="padding:10px;font-size:13px;font-family:var(--mono);font-weight:700;color:var(--accent);">₱${(s.finalTotal||s.bill).toFixed(2)}${s.discountAmount>0?`<br><span style="font-size:10px;color:var(--text3);">-₱${s.discountAmount.toFixed(2)}</span>`:''}</td>
+              <td style="padding:10px;font-size:11px;color:var(--text3);">${s.handledBy||'—'}</td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+    ${fs.length===0?'<div class="empty"><div class="empty-icon">📊</div><div class="empty-text">No sessions for this period</div></div>':''}
+    <div style="height:20px;"></div>
+  `;
+}
+function setReportTab(v){state.reportTab=v;renderReports();}
+
+function exportToCSV() {
+  let csv = "data:text/csv;charset=utf-8,Seat,Customer,Start,End,Duration(hr),Bill,Discount,Total,Payment,Staff\n";
+  state.sessions.forEach(s=>{
+    csv += [s.seatName,s.user,new Date(s.startTime).toLocaleString(),new Date(s.endTime).toLocaleString(),s.elapsed.toFixed(2),s.originalBill||s.bill,s.discountAmount||0,s.finalTotal||s.bill,s.paymentTypeName||'N/A',s.handledBy||'System'].map(f=>`"${f}"`).join(',')+'\n';
+  });
+  const a = document.createElement('a');
+  a.href = encodeURI(csv);
+  a.download = `studyhub_${new Date().toISOString().split('T')[0]}.csv`;
+  a.click();
+}
+
+// ── SETTINGS ──────────────────────────────────────────────────────────────────
+function renderSettings() {
+  const isAdmin = state.currentUser?.role === 'admin';
+  const el = document.getElementById('settings-content');
+  el.innerHTML = `
+    <div class="sec-heading">Pricing Rates</div>
+    <div class="card" style="margin-bottom:14px;">
+      ${state.rates.map(r=>`
+        <div class="list-item">
+          <div class="list-item-main"><div class="list-item-title">${r.name}</div><div class="list-item-sub">Min charge: ${fmt(r.minCharge)}</div></div>
+          <div class="list-item-right">
+            <div class="list-item-val">${fmt(r.perHour)}/hr</div>
+            ${isAdmin?`<div style="display:flex;gap:6px;margin-top:4px;justify-content:flex-end;"><button class="btn btn-secondary btn-sm" onclick="openRateForm('${r.id}')">Edit</button><button class="btn btn-danger btn-sm" onclick="deleteRate('${r.id}')">🗑</button></div>`:''}
+          </div>
+        </div>`).join('')}
+    </div>
+    ${isAdmin?`<button class="btn btn-primary btn-full" onclick="openRateForm()">+ Add New Rate</button>`:''}
+
+    <div class="sec-heading" style="margin-top:20px;">All Seats</div>
+    <div class="card">
+      ${state.seats.map(s=>{
+        const rate = getRate(s.rateId);
+        return `<div class="list-item">
+          <div class="list-item-main"><div class="list-item-title">${s.name}</div><div class="list-item-sub">${s.type} · ${rate.name} (${fmt(rate.perHour)}/hr)</div></div>
+          <div class="list-item-right">
+            <span class="pill pill-${s.status==='available'?'green':s.status==='occupied'?'purple':s.status==='reserved'?'warn':'red'}">${s.status}</span>
+            ${isAdmin?`<div style="display:flex;gap:6px;margin-top:6px;justify-content:flex-end;"><button class="btn btn-secondary btn-sm" onclick="openSeatForm('${s.id}')">Edit</button>${s.status!=='occupied'?`<button class="btn btn-danger btn-sm" onclick="deleteSeat('${s.id}')">🗑</button>`:''}</div>`:''}
+          </div>
+        </div>`;}).join('')}
+    </div>
+    ${isAdmin?`<button class="btn btn-primary btn-full mt-12" onclick="openSeatForm()">+ Add New Seat</button>`:''}
+
+    <div class="sec-heading" style="margin-top:20px;">Payment Methods</div>
+    <div class="card" style="margin-bottom:14px;">
+      ${state.paymentTypes.map(pt=>`
+        <div class="list-item">
+          <div class="list-item-main"><div class="list-item-title">${pt.name}</div><div class="list-item-sub">${pt.isActive?'Active':'Disabled'}</div></div>
+          ${isAdmin?`<div style="display:flex;gap:6px;"><button class="btn btn-secondary btn-sm" onclick="openPaymentTypeForm('${pt.id}')">Edit</button><button class="btn btn-${pt.isActive?'danger':'warning'} btn-sm" onclick="togglePaymentType('${pt.id}')">${pt.isActive?'Disable':'Enable'}</button></div>`:''}
+        </div>`).join('')}
+    </div>
+    ${isAdmin?`<button class="btn btn-primary btn-full" onclick="openPaymentTypeForm()">+ Add Payment Method</button>`:''}
+
+    ${isAdmin?`
+    <div class="sec-heading" style="margin-top:20px;">👥 User Accounts</div>
+    <div class="card" style="margin-bottom:14px;" id="users-list">
+      ${renderUserList()}
+    </div>
+    <button class="btn btn-primary btn-full" onclick="openUserForm()">+ Add User</button>
+
+    <div class="sec-heading" style="margin-top:20px;">Data Management</div>
+    <div class="card" style="padding:14px;">
+      <div style="font-size:13px;color:var(--text2);margin-bottom:12px;">Data is synced online when connected and saved locally when offline.</div>
+      <button class="btn btn-danger btn-full" onclick="clearHistory()">🗑 Clear Session History</button>
+    </div>
+    `:''}
+    <div style="height:20px;"></div>
+  `;
+}
+
+function renderUserList() {
+  const users = getUsers();
+  return users.map(u=>`
+    <div class="user-list-item">
+      <div class="user-list-avatar" style="background:${u.color||'#00c896'};">${u.name.charAt(0).toUpperCase()}</div>
+      <div class="user-list-info">
+        <div class="user-list-name">${u.name}</div>
+        <div class="user-list-role">${u.role.charAt(0).toUpperCase()+u.role.slice(1)} · PIN: ${'•'.repeat(u.pin.length)}</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-secondary btn-sm" onclick="openUserForm('${u.id}')">Edit</button>
+        ${u.id!=='admin'?`<button class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">🗑</button>`:''}
+      </div>
+    </div>`).join('');
+}
+
+function openUserForm(userId=null) {
+  const users = getUsers();
+  const u = userId ? users.find(x=>x.id===userId) : null;
+  const colors = ['#00c896','#6366f1','#f97316','#f59e0b','#ef4444','#60a5fa'];
+  openDrawer(`
+    <div class="drawer-title">${u?'✏ Edit User':'➕ Add User'}</div>
+    <div class="form-group"><label class="form-label">Name</label><input class="form-input" id="uf-name" value="${u?.name||''}" placeholder="e.g. Maria"/></div>
+    <div class="form-group"><label class="form-label">Role</label>
+      <select class="form-select" id="uf-role">
+        <option value="staff" ${u?.role==='staff'?'selected':''}>Staff</option>
+        <option value="admin" ${u?.role==='admin'?'selected':''}>Admin</option>
+      </select>
+    </div>
+    <div class="form-group"><label class="form-label">PIN (4 digits)</label><input class="form-input" id="uf-pin" type="number" maxlength="4" value="${u?.pin||''}" placeholder="e.g. 1234"/></div>
+    <div class="form-group"><label class="form-label">Color</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+        ${colors.map(c=>`<div onclick="document.querySelectorAll('.color-swatch').forEach(x=>x.classList.remove('sel'));this.classList.add('sel');" class="color-swatch${u?.color===c?' sel':''}" data-color="${c}" style="width:32px;height:32px;border-radius:50%;background:${c};cursor:pointer;border:3px solid ${u?.color===c?'white':'transparent'};transition:border 0.1s;"></div>`).join('')}
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+      <button class="btn btn-primary btn-full" onclick="saveUserForm('${userId||''}')">Save</button>
+      <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Cancel</button>
+    </div>
+  `);
+}
+
+function saveUserForm(userId) {
+  const name = document.getElementById('uf-name')?.value?.trim();
+  const role = document.getElementById('uf-role')?.value;
+  const pin = document.getElementById('uf-pin')?.value?.trim();
+  const selColor = document.querySelector('.color-swatch.sel');
+  const color = selColor?.dataset?.color || '#00c896';
+
+  if (!name || name.length < 1) { alert('Please enter a name.'); return; }
+  if (!pin || pin.length < 4 || !/^\d{4}$/.test(pin)) { alert('PIN must be exactly 4 digits.'); return; }
+
+  const users = getUsers();
+  if (userId) {
+    const idx = users.findIndex(u=>u.id===userId);
+    if (idx>=0) users[idx] = {...users[idx], name, role, pin, color};
+  } else {
+    users.push({ id: uid(), name, role, pin, color });
+  }
+  saveUsers(users);
+  renderLoginUsers();
+  closeDrawer();
+  renderSettings();
+}
+
+function deleteUser(userId) {
+  if (!confirm('Delete this user?')) return;
+  const users = getUsers().filter(u=>u.id!==userId);
+  saveUsers(users);
+  renderLoginUsers();
+  renderSettings();
+}
+
+// ── Payment Types ─────────────────────────────────────────────────────────────
+function openPaymentTypeForm(paymentId=null) {
+  const pt = paymentId ? state.paymentTypes.find(p=>p.id===paymentId) : null;
+  openDrawer(`
+    <div class="drawer-title">${pt?'Edit':'Add'} Payment Method</div>
+    <div class="form-group"><label class="form-label">Name</label><input class="form-input" id="pt-name" value="${pt?.name||''}"/></div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn btn-primary" style="flex:1;" onclick="savePaymentType('${paymentId||''}')">Save</button>
+      <button class="btn btn-secondary" onclick="closeDrawer()">Cancel</button>
+    </div>
+  `);
+}
+function savePaymentType(paymentId) {
+  const name = document.getElementById('pt-name').value.trim();
+  if (!name) { alert('Enter a name.'); return; }
+  if (paymentId) {
+    state.paymentTypes = state.paymentTypes.map(pt=>pt.id===paymentId?{...pt,name}:pt);
+  } else {
+    state.paymentTypes.push({id:uid(),name,isActive:true});
+  }
+  savePaymentTypes(state.paymentTypes);
+  renderSettings();
+  closeDrawer();
+}
+function togglePaymentType(id) {
+  state.paymentTypes = state.paymentTypes.map(pt=>pt.id===id?{...pt,isActive:!pt.isActive}:pt);
+  savePaymentTypes(state.paymentTypes);
+  renderSettings();
+}
+
+// ── Session Actions ───────────────────────────────────────────────────────────
+function openSeatDetail(seat) {
+  const rate = getRate(seat.rateId);
+  const elapsed = seat.session ? Math.floor((_now-seat.session.startTime)/1000) : 0;
+  const bill = calcBill(seat, _now);
+  openDrawer(`
+    <div class="drawer-title">🪑 <span class="accent">${seat.name}</span></div>
+    <div class="receipt">
+      <div class="receipt-row"><span class="lbl">Type</span><span class="val">${seat.type}</span></div>
+      <div class="receipt-row"><span class="lbl">Rate</span><span class="val">${rate.name} · ${fmt(rate.perHour)}/hr</span></div>
+      <div class="receipt-row"><span class="lbl">Status</span><span class="val"><span class="pill pill-${seat.status==='available'?'green':seat.status==='occupied'?'purple':seat.status==='reserved'?'warn':'red'}">${seat.status}</span></span></div>
+      ${seat.session?`
+        <div class="receipt-row"><span class="lbl">Customer</span><span class="val">${seat.session.user}</span></div>
+        <div class="receipt-row"><span class="lbl">Elapsed</span><span class="val" data-timer-seat="${seat.id}">${fmtTime(elapsed)}</span></div>
+        <div class="receipt-row total"><span class="lbl">Live Bill</span><span class="val" data-bill-seat="${seat.id}">${fmt(bill)}</span></div>
+      `:''}
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+      ${seat.status==='available'?`<button class="btn btn-primary btn-full" onclick="openStartSession('${seat.id}')">▶ Start Session</button>`:''}
+      ${seat.status==='occupied'?`<button class="btn btn-danger btn-full" onclick="confirmEndSession('${seat.id}')">■ End & Checkout</button>`:''}
+      <button class="btn btn-secondary btn-full" onclick="openSeatForm('${seat.id}')">✏ Edit Seat</button>
+      <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Close</button>
+    </div>
+  `);
+}
+
+function openStartSession(seatId) {
+  const seat = state.seats.find(s=>s.id===seatId);
+  if(!seat) return;
+  closeDrawer();
+  setTimeout(()=>{
+    openDrawer(`
+      <div class="drawer-title">▶ Start Session</div>
+      <div style="background:var(--accent-dim);border:1px solid rgba(0,200,150,0.2);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:16px;font-size:13px;">
+        <b>${seat.name}</b> · ${seat.type}
+      </div>
+      <div class="form-group">
+        <label class="form-label">Customer Name or ID</label>
+        <input class="form-input" id="start-user" placeholder="e.g. Maria Santos" autocomplete="off"/>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+        <button class="btn btn-primary btn-full" onclick="doStartSession('${seatId}')">▶ Start Timer</button>
+        <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Cancel</button>
+      </div>
+    `);
+    setTimeout(()=>document.getElementById('start-user')?.focus(),300);
+  },200);
+}
+
+function doStartSession(seatId) {
+  const name = document.getElementById('start-user')?.value?.trim();
+  if(!name){document.getElementById('start-user')?.focus();return;}
+  state.seats = state.seats.map(s=>s.id===seatId?{...s,status:'occupied',session:{id:uid(),user:name,startTime:Date.now()}}:s);
+  save();
+  closeDrawer();
+  renderScreen(state.currentScreen);
+}
+
+function confirmEndSession(seatId) {
+  const seat = state.seats.find(s=>s.id===seatId);
+  if(!seat||!seat.session) return;
+  const rate = getRate(seat.rateId);
+  const elapsed = (_now - seat.session.startTime)/1000;
+  const bill = calcBill(seat, _now);
+  closeDrawer();
+  setTimeout(()=>{
+    openDrawer(`
+      <div class="drawer-title">■ End Session</div>
+      <div class="receipt">
+        <div class="receipt-row"><span class="lbl">Seat</span><span class="val">${seat.name}</span></div>
+        <div class="receipt-row"><span class="lbl">Customer</span><span class="val">${seat.session.user}</span></div>
+        <div class="receipt-row"><span class="lbl">Duration</span><span class="val">${fmtTime(Math.floor(elapsed))}</span></div>
+        <div class="receipt-row"><span class="lbl">Rate</span><span class="val">${fmt(rate.perHour)}/hr</span></div>
+        <div class="receipt-row total"><span class="lbl">TOTAL</span><span class="val">${fmt(bill)}</span></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+        <button class="btn btn-danger btn-full" onclick="doEndSession('${seatId}')">✓ Confirm Checkout</button>
+        <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Cancel</button>
+      </div>
+    `);
+  },200);
+}
+
+function doEndSession(seatId) {
+  const seat = state.seats.find(s=>s.id===seatId);
+  if(!seat||!seat.session) return;
+  const rate = getRate(seat.rateId);
+  const endTime = Date.now();
+  const elapsed = (endTime - seat.session.startTime)/1000/3600;
+  const bill = Math.max(rate.minCharge, elapsed * rate.perHour);
+  openPaymentSelection(seatId, seat, rate, bill, endTime, elapsed);
+}
+
+function openPaymentSelection(seatId, seat, rate, bill, endTime, elapsed) {
+  const activePT = state.paymentTypes.filter(pt=>pt.isActive);
+  openDrawer(`
+    <div class="drawer-title">💳 Payment</div>
+    <div class="receipt" style="margin-bottom:16px;">
+      <div class="receipt-row"><span class="lbl">Seat</span><span class="val">${seat.name}</span></div>
+      <div class="receipt-row"><span class="lbl">Customer</span><span class="val">${seat.session.user}</span></div>
+      <div class="receipt-row"><span class="lbl">Original Bill</span><span class="val">₱${bill.toFixed(2)}</span></div>
+      <div class="receipt-row" style="border-bottom:1px dashed var(--border);padding-bottom:12px;">
+        <span class="lbl">Discount</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <select id="discount-type" style="flex:1;padding:6px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--text);" onchange="updateDiscount(${bill})">
+            <option value="none">No Discount</option>
+            <option value="percentage">Percentage (%)</option>
+            <option value="fixed">Fixed Amount (₱)</option>
+          </select>
+          <input type="number" id="discount-value" style="width:80px;padding:6px;border-radius:6px;background:var(--surface2);border:1px solid var(--border);color:var(--text);" placeholder="0" min="0" oninput="updateDiscount(${bill})" disabled>
+        </div>
+      </div>
+      <div class="receipt-row" id="discount-display-row" style="display:none;"><span class="lbl">Discount</span><span class="val" id="discount-amount" style="color:var(--accent);">-₱0.00</span></div>
+      <div class="receipt-row total"><span class="lbl">Final Total</span><span class="val" id="final-total">₱${bill.toFixed(2)}</span></div>
+    </div>
+    <div class="sec-heading">Select Payment Method</div>
+    <div id="payment-options" style="margin-bottom:16px;">
+      ${activePT.map(pt=>`
+        <div class="payment-option" data-payment-id="${pt.id}" onclick="selectPaymentType('${pt.id}',${bill})">
+          <div class="payment-name">${pt.name}</div>
+          ${pt.id==='cash'?'<div class="payment-note">Enter amount received</div>':''}
+        </div>`).join('')}
+    </div>
+    <div id="cash-input-section" style="display:none;margin-bottom:16px;">
+      <div class="form-group">
+        <label class="form-label">Amount Received (₱)</label>
+        <input class="form-input" id="amount-received" type="number" min="0" step="0.01" oninput="calculateChange()" placeholder="Enter amount">
+      </div>
+      <div id="change-display" style="text-align:center;font-size:16px;font-weight:bold;margin-top:10px;">Change: <span id="change-amount">₱0.00</span></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;">
+      <button class="btn btn-primary btn-full" id="pay-btn" onclick="processPayment('${seatId}',${bill},${elapsed})" disabled>💳 Pay Now</button>
+      <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Cancel</button>
+    </div>
+  `);
+}
+
+function updateDiscount(original) {
+  const type = document.getElementById('discount-type').value;
+  const val = parseFloat(document.getElementById('discount-value').value)||0;
+  document.getElementById('discount-value').disabled = type==='none';
+  let disc=0, final=original;
+  if(type==='percentage'){disc=original*(val/100);final=original-disc;}
+  else if(type==='fixed'){disc=Math.min(val,original);final=original-disc;}
+  const row = document.getElementById('discount-display-row');
+  if(type!=='none'&&val>0){row.style.display='flex';document.getElementById('discount-amount').textContent=`-₱${disc.toFixed(2)}`;}
+  else row.style.display='none';
+  document.getElementById('final-total').textContent=`₱${final.toFixed(2)}`;
+  const cashInput = document.getElementById('amount-received');
+  if(cashInput){cashInput.min=final;calculateChange();}
+}
+
+function selectPaymentType(paymentId, bill) {
+  document.querySelectorAll('.payment-option').forEach(el=>el.classList.remove('selected'));
+  document.querySelector(`[data-payment-id="${paymentId}"]`).classList.add('selected');
+  const cashSec = document.getElementById('cash-input-section');
+  if(paymentId==='cash'){
+    cashSec.style.display='block';
+    const finalStr = document.getElementById('final-total').textContent.replace(/[^0-9.]/g,'');
+    document.getElementById('amount-received').value=parseFloat(finalStr).toFixed(2);
+    calculateChange();
+    document.getElementById('amount-received').focus();
+  } else {
+    cashSec.style.display='none';
+  }
+  document.getElementById('pay-btn').disabled=false;
+}
+
+function calculateChange() {
+  const received = parseFloat(document.getElementById('amount-received').value)||0;
+  const finalStr = document.getElementById('final-total').textContent.replace(/[^0-9.]/g,'');
+  const final = parseFloat(finalStr)||0;
+  const change = received - final;
+  const el = document.getElementById('change-amount');
+  if(change>=0){el.textContent=`₱${change.toFixed(2)}`;el.style.color='var(--accent)';}
+  else{el.textContent=`(₱${Math.abs(change).toFixed(2)} short)`;el.style.color='var(--red)';}
+}
+
+function processPayment(seatId, originalBill, elapsed) {
+  const selected = document.querySelector('.payment-option.selected');
+  if(!selected){alert('Please select a payment method');return;}
+  const paymentId = selected.dataset.paymentId;
+  const paymentType = state.paymentTypes.find(pt=>pt.id===paymentId);
+  const discountType = document.getElementById('discount-type').value;
+  const discountVal = parseFloat(document.getElementById('discount-value').value)||0;
+  const finalStr = document.getElementById('final-total').textContent.replace(/[^0-9.]/g,'');
+  const finalTotal = parseFloat(finalStr)||0;
+  let discountAmount=0;
+  if(discountType==='percentage') discountAmount=originalBill*(discountVal/100);
+  else if(discountType==='fixed') discountAmount=discountVal;
+  const seat = state.seats.find(s=>s.id===seatId);
+  const rate = getRate(seat.rateId);
+  const endTime = Date.now();
+  let amountReceived=finalTotal, change=0;
+  if(paymentId==='cash'){
+    amountReceived=parseFloat(document.getElementById('amount-received').value)||0;
+    change=amountReceived-finalTotal;
+    if(amountReceived<finalTotal){alert(`Need ₱${(finalTotal-amountReceived).toFixed(2)} more.`);return;}
+  }
+  const record = {
+    id:uid(),seatId,seatName:seat.name,seatType:seat.type,
+    user:seat.session.user,startTime:seat.session.startTime,endTime,elapsed,
+    originalBill,discountType,discountValue:discountVal,discountAmount,finalTotal,
+    rateName:rate.name,ratePerHour:rate.perHour,minCharge:rate.minCharge,
+    paymentType:paymentId,paymentTypeName:paymentType.name,
+    amountReceived,change,
+    handledBy:state.currentUser?.name||'Staff'
+  };
+  state.sessions = [record,...state.sessions];
+  state.seats = state.seats.map(s=>s.id===seatId?{...s,status:'available',session:null}:s);
+  save();
+  closeDrawer();
+  setTimeout(()=>{showReceipt(record);},250);
+}
+
+function showReceipt(rec) {
+  window._lastRec = rec;
+  openDrawer(`
+    <div class="drawer-title">📃 Receipt</div>
+    <div class="receipt">
+      <div class="receipt-row"><span class="lbl">Seat</span><span class="val">${rec.seatName}</span></div>
+      <div class="receipt-row"><span class="lbl">Customer</span><span class="val">${rec.user}</span></div>
+      <div class="receipt-row"><span class="lbl">Duration</span><span class="val">${fmtTime(Math.floor(rec.elapsed*3600))}</span></div>
+      <div class="receipt-row"><span class="lbl">Original Bill</span><span class="val">₱${(rec.originalBill||rec.bill).toFixed(2)}</span></div>
+      ${rec.discountAmount>0?`<div class="receipt-row"><span class="lbl">Discount</span><span class="val" style="color:var(--accent);">-₱${rec.discountAmount.toFixed(2)}</span></div>`:''}
+      <div class="receipt-row total"><span class="lbl">Total Bill</span><span class="val">₱${(rec.finalTotal||rec.bill).toFixed(2)}</span></div>
+      <div class="receipt-row"><span class="lbl">Payment</span><span class="val">${rec.paymentTypeName||'N/A'}</span></div>
+      ${rec.paymentType==='cash'?`<div class="receipt-row"><span class="lbl">Received</span><span class="val">₱${(rec.amountReceived||0).toFixed(2)}</span></div><div class="receipt-row"><span class="lbl">Change</span><span class="val">₱${(rec.change||0).toFixed(2)}</span></div>`:''}
+      <div class="receipt-row"><span class="lbl">Staff</span><span class="val">${rec.handledBy||'System'}</span></div>
+    </div>
+    <div style="text-align:center;font-size:12px;color:var(--text3);margin:12px 0 16px;">Thank you for using StudyHub! 📚</div>
+    <div style="display:flex;gap:8px;">
+      ${isPrinterReady()?`<button class="btn btn-secondary" style="flex:1;" onclick="printSessionReceipt(window._lastRec)">🖨️ Print</button>`:''}
+      <button class="btn btn-primary" style="flex:1;" onclick="closeDrawer();renderScreen(state.currentScreen);">Done</button>
+    </div>
+  `);
+  renderScreen(state.currentScreen);
+}
+
+// ── Seat Form ─────────────────────────────────────────────────────────────────
+function openSeatForm(seatId) {
+  const seat = seatId ? state.seats.find(s=>s.id===seatId) : null;
+  closeDrawer();
+  setTimeout(()=>{
+    openDrawer(`
+      <div class="drawer-title">${seat?'✏ Edit Seat':'➕ Add Seat'}</div>
+      <div class="form-group"><label class="form-label">Seat Name</label><input class="form-input" id="sf-name" value="${seat?.name||''}" placeholder="e.g. Desk 05"/></div>
+      <div class="form-group"><label class="form-label">Type</label>
+        <select class="form-select" id="sf-type">${SEAT_TYPES.map(t=>`<option value="${t}" ${seat?.type===t?'selected':''}>${t}</option>`).join('')}</select>
+      </div>
+      <div class="form-group"><label class="form-label">Pricing Rate</label>
+        <select class="form-select" id="sf-rate">${state.rates.map(r=>`<option value="${r.id}" ${seat?.rateId===r.id?'selected':''}>${r.name} (${fmt(r.perHour)}/hr)</option>`).join('')}</select>
+      </div>
+      ${seat?`<div class="form-group"><label class="form-label">Status</label>
+        <select class="form-select" id="sf-status" ${seat.status==='occupied'?'disabled':''}>
+          ${['available','reserved','maintenance'].map(x=>`<option value="${x}" ${seat.status===x?'selected':''}>${x.charAt(0).toUpperCase()+x.slice(1)}</option>`).join('')}
+        </select></div>`:''}
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+        <button class="btn btn-primary btn-full" onclick="saveSeat('${seat?.id||''}')">Save</button>
+        <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Cancel</button>
+      </div>
+    `);
+  },200);
+}
+function saveSeat(seatId) {
+  const name = document.getElementById('sf-name')?.value?.trim();
+  const type = document.getElementById('sf-type')?.value;
+  const rateId = document.getElementById('sf-rate')?.value;
+  const statusEl = document.getElementById('sf-status');
+  if(!name) return;
+  if(seatId){
+    state.seats=state.seats.map(s=>s.id!==seatId?s:{...s,name,type,rateId,status:statusEl&&!statusEl.disabled?statusEl.value:s.status});
+  } else {
+    state.seats.push({id:uid(),name,type,rateId,status:'available',session:null});
+  }
+  save();closeDrawer();renderScreen(state.currentScreen);
+}
+function deleteSeat(seatId) {
+  if(!confirm('Delete this seat?')) return;
+  state.seats=state.seats.filter(s=>s.id!==seatId);
+  save();
+  if(window.FirebaseDB?.configured) window.FirebaseDB.remove('seats',seatId);
+  closeDrawer();renderScreen(state.currentScreen);
+}
+
+// ── Rate Form ─────────────────────────────────────────────────────────────────
+function openRateForm(rateId) {
+  const rate = rateId ? state.rates.find(r=>r.id===rateId) : null;
+  closeDrawer();
+  setTimeout(()=>{
+    openDrawer(`
+      <div class="drawer-title">${rate?'✏ Edit Rate':'➕ Add Rate'}</div>
+      <div class="form-group"><label class="form-label">Rate Name</label><input class="form-input" id="rf-name" value="${rate?.name||''}" placeholder="e.g. Standard"/></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Per Hour (₱)</label><input class="form-input" id="rf-hour" type="number" min="1" value="${rate?.perHour||35}"/></div>
+        <div class="form-group"><label class="form-label">Min Charge (₱)</label><input class="form-input" id="rf-min" type="number" min="1" value="${rate?.minCharge||35}"/></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;">
+        <button class="btn btn-primary btn-full" onclick="saveRate('${rate?.id||''}')">Save</button>
+        <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Cancel</button>
+      </div>
+    `);
+  },200);
+}
+function saveRate(rateId) {
+  const name=document.getElementById('rf-name')?.value?.trim();
+  const perHour=parseFloat(document.getElementById('rf-hour')?.value)||35;
+  const minCharge=parseFloat(document.getElementById('rf-min')?.value)||35;
+  if(!name) return;
+  if(rateId) state.rates=state.rates.map(r=>r.id===rateId?{...r,name,perHour,minCharge}:r);
+  else state.rates.push({id:uid(),name,perHour,minCharge});
+  save();closeDrawer();renderScreen(state.currentScreen);
+}
+function deleteRate(rateId) {
+  if(state.seats.some(s=>s.rateId===rateId)){alert('This rate is used by seats. Reassign first.');return;}
+  if(!confirm('Delete this rate?')) return;
+  state.rates=state.rates.filter(r=>r.id!==rateId);
+  save();renderSettings();
+}
+function clearHistory() {
+  if(!confirm('Clear all session history? Cannot be undone.')) return;
+  state.sessions=[];save();renderSettings();
+}
+
+// ═══════════════════ PRINTER SCREEN ════════════════════════════════════════════
+
+let printerSettings = DB.get('sh_printer', {
+  paperWidth: 80,
+  shopName: 'StudyHub',
+  shopTagline: 'Co-working & Study Space',
+  shopAddress: '',
+  shopPhone: '',
+  footerNote: 'Thank you for using StudyHub!',
+  platform: 'android',   // 'android' | 'windows'
+  connMethod: 'usb',     // android: 'usb'|'bluetooth'|'lan'  windows: 'printdialog'|'lan'
+  lanIp: '',
+  lanPort: 9100,
+  lanBridgePort: 8765,
+  autoPrint: false,
+});
+let printerLog = [];
+
+function savePrinterSettings() { DB.set('sh_printer', printerSettings); }
+
+// Windows Print Dialog: no connection needed — just open a styled popup and call window.print()
+function isPrinterReady() {
+  return printerSettings.platform === 'windows' && printerSettings.connMethod === 'printdialog'
+    || window.printer?.isConnected;
+}
+
+function initPrinterEngine() {
+  if (!window.printer) return;
+  window.printer.setPaperWidth(printerSettings.paperWidth);
+  window.printer.onStatus = (msg, level) => { addPrinterLog(msg, level); renderPrinterStatus(); };
+  window.printer.onConnected = (type, name) => { addPrinterLog('Connected via '+type+': '+(name||''), 'success'); renderPrinterStatus(); };
+  window.printer.onDisconnected = () => { addPrinterLog('Printer disconnected', 'warn'); renderPrinterStatus(); };
+}
+
+function addPrinterLog(msg, level='info') {
+  const time = new Date().toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  printerLog.unshift({time, msg, level});
+  if(printerLog.length>30) printerLog.pop();
+  const logEl = document.getElementById('pr-log');
+  if(logEl) logEl.innerHTML = printerLog.map(l=>'<div class="log-'+l.level+'">['+l.time+'] '+l.msg+'</div>').join('');
+}
+
+function renderPrinterStatus() {
+  const bar = document.getElementById('pr-statusbar');
+  if(!bar) return;
+  const isDialogMode = printerSettings.platform === 'windows' && printerSettings.connMethod === 'printdialog';
+  const escOk = window.printer?.isConnected;
+  const ok = isDialogMode || escOk;
+  const label = isDialogMode ? 'Windows Print Dialog · Ready' : escOk ? (window.printer.connType+' · '+(window.printer.printerName||'')) : '';
+  bar.innerHTML =
+    '<div class="printer-dot '+(ok?'connected':'disconnected')+'"></div>' +
+    '<div style="flex:1;">' +
+      '<div class="printer-status-text">'+(ok ? 'Ready · '+label : 'Not Connected')+'</div>' +
+      '<div class="printer-status-sub">'+(ok ? printerSettings.paperWidth+'mm paper · Ready to print' : 'Choose your platform below')+'</div>' +
+    '</div>' +
+    (escOk ? '<button class="btn btn-danger btn-sm" onclick="printerDisconnect()">Disconnect</button>' : '');
+}
+
+function renderPrinterScreen() {
+  const el = document.getElementById('printer-content');
+  const isAndroid = printerSettings.platform === 'android';
+  const isWindows = printerSettings.platform === 'windows';
+  const isDialog = printerSettings.connMethod === 'printdialog';
+  const isLan = printerSettings.connMethod === 'lan';
+  const escOk = window.printer?.isConnected;
+  const ok = isPrinterReady();
+
+  el.innerHTML =
+    // Status Bar
+    '<div class="printer-status-bar" id="pr-statusbar">' +
+      '<div class="printer-dot '+(ok?'connected':'disconnected')+'"></div>' +
+      '<div style="flex:1;">' +
+        '<div class="printer-status-text">'+(ok?(isDialog?'Ready · Windows Print Dialog':'Connected · '+window.printer?.connType):'Not Connected')+'</div>' +
+        '<div class="printer-status-sub">'+(ok?printerSettings.paperWidth+'mm · Ready to print':'Choose your platform below to get started')+'</div>' +
+      '</div>' +
+      (escOk ? '<button class="btn btn-danger btn-sm" onclick="printerDisconnect()">Disconnect</button>' : '') +
+    '</div>' +
+
+    // Platform
+    '<div class="sec-heading">Your Device / Platform</div>' +
+    '<div class="platform-tabs">' +
+      '<div class="platform-tab '+(isAndroid?'selected':'')+'" onclick="setPrinterPlatform(\'android\')">' +
+        '<span class="pt-icon">📱</span><span class="pt-name">Android</span><span class="pt-sub">Phone or Tablet</span>' +
+      '</div>' +
+      '<div class="platform-tab '+(isWindows?'selected':'')+'" onclick="setPrinterPlatform(\'windows\')">' +
+        '<span class="pt-icon">🖥️</span><span class="pt-name">Windows PC</span><span class="pt-sub">Desktop or Laptop</span>' +
+      '</div>' +
+    '</div>' +
+
+    // Connection Methods
+    '<div class="sec-heading">Connection Method</div>' +
+    (isAndroid ?
+      '<div class="conn-cards">' +
+        '<div class="conn-card '+(printerSettings.connMethod==='usb'?'selected':'')+'" onclick="setPrinterConn(\'usb\')">' +
+          '<span class="cc-icon">🔌</span>' +
+          '<div class="cc-info"><div class="cc-name">USB (OTG)</div><div class="cc-sub">USB cable + OTG adapter. Most reliable.</div></div>' +
+          '<span class="cc-badge">Best</span>' +
+        '</div>' +
+        '<div class="conn-card '+(printerSettings.connMethod==='bluetooth'?'selected':'')+'" onclick="setPrinterConn(\'bluetooth\')">' +
+          '<span class="cc-icon">📶</span>' +
+          '<div class="cc-info"><div class="cc-name">Bluetooth</div><div class="cc-sub">Pair printer in Android Bluetooth Settings first.</div></div>' +
+        '</div>' +
+        '<div class="conn-card '+(printerSettings.connMethod==='lan'?'selected':'')+'" onclick="setPrinterConn(\'lan\')">' +
+          '<span class="cc-icon">🌐</span>' +
+          '<div class="cc-info"><div class="cc-name">Network / LAN</div><div class="cc-sub">WiFi printing via ws-bridge.js on a PC.</div></div>' +
+        '</div>' +
+      '</div>'
+    :
+      '<div class="conn-cards">' +
+        '<div class="conn-card '+(isDialog?'selected':'')+'" onclick="setPrinterConn(\'printdialog\')">' +
+          '<span class="cc-icon">🖨️</span>' +
+          '<div class="cc-info">' +
+            '<div class="cc-name">Windows Print Dialog</div>' +
+            '<div class="cc-sub">Opens a styled receipt in a popup — then use File → Print (or Ctrl+P) to pick your printer. No setup needed.</div>' +
+          '</div>' +
+          '<span class="cc-badge">Recommended</span>' +
+        '</div>' +
+        '<div class="conn-card '+(isLan?'selected':'')+'" onclick="setPrinterConn(\'lan\')">' +
+          '<span class="cc-icon">🌐</span>' +
+          '<div class="cc-info"><div class="cc-name">Network / LAN (TCP)</div><div class="cc-sub">Printer has its own IP on the network. Requires ws-bridge.js.</div></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="info-box warn" style="margin-bottom:12px;">⚠️ <strong>WebUSB is disabled on Windows</strong> — Chrome blocks direct USB access for installed printers. Use <strong>Windows Print Dialog</strong> instead — zero setup required.</div>'
+    ) +
+
+    // Windows Print Dialog Info Panel
+    (isWindows && isDialog ?
+      '<div class="card" style="padding:16px;margin-bottom:14px;">' +
+        '<div style="font-size:22px;text-align:center;margin-bottom:8px;">🖨️</div>' +
+        '<div style="font-size:15px;font-weight:800;text-align:center;margin-bottom:4px;">How it works</div>' +
+        '<div style="font-size:13px;color:var(--text2);text-align:center;margin-bottom:16px;">No drivers or bridge needed. Works with any printer installed in Windows.</div>' +
+        '<div class="info-box accent" style="margin-bottom:12px;">' +
+          '<strong>Step 1</strong> — Click "🖨️ Print Receipt" or "🖨️ Test Print"<br>' +
+          '<strong>Step 2</strong> — A receipt preview opens in a new window<br>' +
+          '<strong>Step 3</strong> — The print dialog appears automatically<br>' +
+          '<strong>Step 4</strong> — Select your thermal printer (e.g. POS58 Printer)<br>' +
+          '<strong>Step 5</strong> — Click Print ✓' +
+        '</div>' +
+        '<div class="info-box" style="margin-bottom:12px;">' +
+          '<strong>Tip for thermal printers:</strong> In the print dialog, set <strong>Paper size</strong> to match your roll (58mm or 80mm), and set <strong>Margins</strong> to None or Minimum for a clean receipt.' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;">' +
+          '<button class="btn btn-primary" style="flex:1;font-size:15px;padding:14px;" onclick="printerTestPrint()">🖨️ Test Print</button>' +
+        '</div>' +
+      '</div>'
+    : '') +
+
+    // LAN Config
+    (isLan ?
+      '<div class="card" style="padding:14px;margin-bottom:14px;">' +
+        '<div class="sec-heading" style="margin-top:0;">🌐 Network / LAN Settings</div>' +
+        '<div class="form-group"><label class="form-label">Printer IP Address</label>' +
+          '<input class="form-input" id="pr-ip" value="'+printerSettings.lanIp+'" placeholder="e.g. 192.168.1.100"/></div>' +
+        '<div class="form-row">' +
+          '<div class="form-group"><label class="form-label">Printer Port</label>' +
+            '<input class="form-input" id="pr-port" type="number" value="'+(printerSettings.lanPort||9100)+'" placeholder="9100"/></div>' +
+          '<div class="form-group"><label class="form-label">Bridge Port</label>' +
+            '<input class="form-input" id="pr-bridge-port" type="number" value="'+(printerSettings.lanBridgePort||8765)+'" placeholder="8765"/></div>' +
+        '</div>' +
+        '<button class="btn btn-secondary btn-full" style="margin-bottom:10px;" onclick="saveLanSettings()">💾 Save</button>' +
+        (!escOk ? '<button class="btn btn-primary btn-full" onclick="printerConnect()" style="font-size:15px;padding:14px;">🔗 Connect</button>' :
+          '<div style="display:flex;gap:8px;"><button class="btn btn-primary" style="flex:1;" onclick="printerTestPrint()">🖨️ Test Print</button><button class="btn btn-secondary" onclick="printerDisconnect()">Disconnect</button></div>') +
+        '<div class="info-box accent" style="margin-top:10px;">Run <code style="font-family:var(--mono);background:var(--surface3);padding:1px 5px;border-radius:3px;">node ws-bridge.js</code> on a PC on the same WiFi, then enter that PC\'s IP and port above.</div>' +
+      '</div>'
+    : '') +
+
+    // Android USB/BT connect
+    (isAndroid && !isLan && !escOk ?
+      '<div class="card" style="padding:14px;margin-bottom:14px;">' +
+        '<button class="btn btn-primary btn-full" onclick="printerConnect()" style="font-size:15px;padding:14px;">🔗 Connect Printer</button>' +
+        (printerSettings.connMethod==='usb' ? '<div class="info-box" style="margin-top:10px;"><strong>USB Tips:</strong> Plug in printer, tap Connect, select it from the Chrome device picker.</div>' : '') +
+        (printerSettings.connMethod==='bluetooth' ? '<div class="info-box" style="margin-top:10px;"><strong>Bluetooth Tips:</strong> Pair in <strong>Android Bluetooth Settings</strong> first, then Connect here.</div>' : '') +
+      '</div>'
+    : '') +
+    (isAndroid && !isLan && escOk ?
+      '<div class="card" style="padding:14px;margin-bottom:14px;">' +
+        '<div style="display:flex;gap:8px;"><button class="btn btn-primary" style="flex:1;" onclick="printerTestPrint()">🖨️ Test Print</button><button class="btn btn-secondary" onclick="printerDisconnect()">Disconnect</button></div>' +
+      '</div>'
+    : '') +
+
+    // Paper Width
+    '<div class="sec-heading">Paper Width</div>' +
+    '<div class="card" style="padding:14px;margin-bottom:14px;">' +
+      '<div style="display:flex;background:var(--surface2);border-radius:var(--radius-sm);padding:3px;gap:2px;">' +
+        '<button class="btn '+(printerSettings.paperWidth===58?'btn-primary':'btn-secondary')+'" onclick="setPaperWidth(58)" style="flex:1;border-radius:7px;">58mm (32 chars)</button>' +
+        '<button class="btn '+(printerSettings.paperWidth===80?'btn-primary':'btn-secondary')+'" onclick="setPaperWidth(80)" style="flex:1;border-radius:7px;">80mm (48 chars)</button>' +
+      '</div>' +
+    '</div>' +
+
+    // Receipt Settings
+    '<div class="sec-heading">Receipt Settings</div>' +
+    '<div class="card" style="padding:14px;margin-bottom:14px;">' +
+      '<div class="form-group"><label class="form-label">Shop Name</label><input class="form-input" id="pr-shop" value="'+printerSettings.shopName+'"/></div>' +
+      '<div class="form-group"><label class="form-label">Tagline</label><input class="form-input" id="pr-tagline" value="'+(printerSettings.shopTagline||'')+'"/></div>' +
+      '<div class="form-group"><label class="form-label">Address</label><input class="form-input" id="pr-address" value="'+(printerSettings.shopAddress||'')+'"/></div>' +
+      '<div class="form-group"><label class="form-label">Phone</label><input class="form-input" id="pr-phone" value="'+(printerSettings.shopPhone||'')+'"/></div>' +
+      '<div class="form-group"><label class="form-label">Footer Note</label><input class="form-input" id="pr-footer" value="'+(printerSettings.footerNote||'')+'"/></div>' +
+      '<button class="btn btn-secondary btn-full" onclick="saveReceiptSettings()">💾 Save Receipt Settings</button>' +
+    '</div>' +
+
+    // Log
+    '<div class="sec-heading">Log</div>' +
+    '<div class="printer-log" id="pr-log">' +
+      (printerLog.map(l=>'<div class="log-'+l.level+'">['+l.time+'] '+l.msg+'</div>').join('') || '<div class="log-info">No events yet.</div>') +
+    '</div>' +
+    '<div style="height:20px;"></div>';
+}
+
+function setPrinterPlatform(p) {
+  printerSettings.platform = p;
+  printerSettings.connMethod = p === 'windows' ? 'printdialog' : 'usb';
+  savePrinterSettings(); renderPrinterScreen();
+}
+function setPrinterConn(m) { printerSettings.connMethod = m; savePrinterSettings(); renderPrinterScreen(); }
+function setPaperWidth(mm) { printerSettings.paperWidth = mm; if(window.printer) window.printer.setPaperWidth(mm); savePrinterSettings(); renderPrinterScreen(); }
+function saveLanSettings() {
+  printerSettings.lanIp = document.getElementById('pr-ip')?.value?.trim()||'';
+  printerSettings.lanPort = parseInt(document.getElementById('pr-port')?.value)||9100;
+  printerSettings.lanBridgePort = parseInt(document.getElementById('pr-bridge-port')?.value)||8765;
+  savePrinterSettings(); showToast('LAN settings saved');
+}
+function saveReceiptSettings() {
+  printerSettings.shopName = document.getElementById('pr-shop')?.value||'StudyHub';
+  printerSettings.shopTagline = document.getElementById('pr-tagline')?.value||'';
+  printerSettings.shopAddress = document.getElementById('pr-address')?.value||'';
+  printerSettings.shopPhone = document.getElementById('pr-phone')?.value||'';
+  printerSettings.footerNote = document.getElementById('pr-footer')?.value||'';
+  savePrinterSettings(); showToast('Receipt settings saved');
+}
+
+async function printerConnect() {
+  addPrinterLog('Connecting ('+printerSettings.connMethod+')...');
+  try {
+    if(printerSettings.connMethod==='usb') await window.printer.connectUSB();
+    else if(printerSettings.connMethod==='bluetooth') await window.printer.connectBluetooth();
+    else if(printerSettings.connMethod==='lan') {
+      if(!printerSettings.lanIp){alert('Enter the printer IP address first.');return;}
+      await window.printer.connectLAN(printerSettings.lanIp, printerSettings.lanPort, printerSettings.lanBridgePort);
+    }
+  } catch(e) { addPrinterLog('Failed: '+e.message,'error'); alert('Connection failed:\n\n'+e.message); }
+}
+async function printerDisconnect() {
+  if(window.printer?.isConnected) await window.printer.disconnect();
+  renderPrinterScreen();
+}
+
+// ── Windows Print Dialog: build a styled HTML receipt and open print dialog ──
+function buildReceiptHTML(data) {
+  const w = printerSettings.paperWidth;
+  const pageW = w === 58 ? '58mm' : '80mm';
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8">
+<title>Receipt #${data.receiptNo||''}</title>
+<style>
+  @page { size: ${pageW} auto; margin: 3mm 2mm; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Roboto Mono', 'Roboto Mono', monospace; font-size: ${w===58?'10pt':'12pt'}; width: ${pageW}; color: #000; background: #fff; }
+  .center { text-align: center; }
+  .bold { font-weight: bold; }
+  .big { font-size: ${w===58?'16pt':'18pt'}; font-weight: bold; }
+  .divider { border-top: 1px dashed #000; margin: 4px 0; }
+  .divider-solid { border-top: 1px solid #000; margin: 4px 0; }
+  .row { display: flex; justify-content: space-between; margin: 2px 0; }
+  .section { margin: 5px 0; }
+  .logo { font-size: ${w===58?'16pt':'18pt'}; font-weight: bold; letter-spacing: 1px; }
+</style>
+</head><body>
+<div class="center section">
+  <div class="logo">${data.shopName||'STUDYHUB'}</div>
+  ${data.shopTagline?`<div>${data.shopTagline}</div>`:''}
+  ${data.shopAddress?`<div>${data.shopAddress}</div>`:''}
+  ${data.shopPhone?`<div>Tel: ${data.shopPhone}</div>`:''}
+</div>
+<div class="divider-solid"></div>
+<div class="center bold">ACKNOWLEDGEMENT RECEIPT</div>
+<div class="divider"></div>
+<div class="section">
+  <div class="row"><span>Receipt #:</span><span>${data.receiptNo||'—'}</span></div>
+  <div class="row"><span>Date:</span><span>${data.date||'—'}</span></div>
+  <div class="row"><span>Time:</span><span>${data.time||'—'}</span></div>
+  <div class="row"><span>Cashier:</span><span>${data.cashier||'Staff'}</span></div>
+</div>
+<div class="divider"></div>
+<div class="section">
+  <div class="bold">SEAT DETAILS</div>
+  <div class="row"><span>Seat:</span><span>${data.seat||'—'}</span></div>
+  <div class="row"><span>Customer:</span><span>${data.customer||'—'}</span></div>
+  <div class="row"><span>Duration:</span><span>${data.duration||'—'}</span></div>
+</div>
+<div class="divider"></div>
+<div class="section">
+  <div class="bold">CHARGES</div>
+  <div class="row"><span>Original Bill:</span><span>P${Number(data.originalBill||0).toFixed(2)}</span></div>
+  ${data.discount>0?`<div class="row"><span>Discount:</span><span>-P${Number(data.discount).toFixed(2)}</span></div>`:''}
+  <div class="row"><span>Payment:</span><span>${data.paymentType||'—'}</span></div>
+</div>
+<div class="divider-solid"></div>
+<div class="center section">
+  <div>TOTAL AMOUNT</div>
+  <div class="big">P${Number(data.total||0).toFixed(2)}</div>
+</div>
+${(data.paymentType==='Cash'||data.amountReceived>0)?`
+<div class="divider"></div>
+<div class="section">
+  <div class="row"><span>Received:</span><span>P${Number(data.amountReceived||0).toFixed(2)}</span></div>
+  <div class="row"><span>Change:</span><span>P${Number(data.change||0).toFixed(2)}</span></div>
+</div>`:''}
+<div class="divider-solid"></div>
+<div class="center section">
+  ${data.footerNote?`<div>${data.footerNote}</div>`:''}
+  <div>Thank you for using StudyHub!</div>
+</div>
+<script>window.onload=()=>{window.print();window.onafterprint=()=>window.close();}<\/script>
+</body></html>`;
+}
+
+function buildEODHTML(data) {
+  const w = printerSettings.paperWidth;
+  const pageW = w === 58 ? '58mm' : '80mm';
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>EOD Report</title>
+<style>
+  @page { size: ${pageW} auto; margin: 3mm 2mm; }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Roboto Mono', 'Roboto Mono', monospace;font-size:${w===58?'10pt':'12pt'};width:${pageW};color:#000;background:#fff;}
+  .center{text-align:center;} .bold{font-weight:bold;} .big{font-size:${w===58?'16pt':'18pt'};font-weight:bold;}
+  .divider{border-top:1px dashed #000;margin:4px 0;} .divider-solid{border-top:1px solid #000;margin:4px 0;}
+  .row{display:flex;justify-content:space-between;margin:2px 0;} .section{margin:5px 0;}
+</style></head><body>
+<div class="center section">
+  <div class="bold" style="font-size:14pt;">${data.shopName||'STUDYHUB'}</div>
+  <div class="bold">END OF DAY REPORT</div>
+</div>
+<div class="divider-solid"></div>
+<div class="section">
+  <div class="row"><span>Date:</span><span>${data.date}</span></div>
+  <div class="row"><span>Time:</span><span>${data.time}</span></div>
+  <div class="row"><span>Cashier:</span><span>${data.cashier||'Staff'}</span></div>
+</div>
+<div class="divider"></div>
+<div class="section">
+  <div class="bold">TODAY'S SUMMARY</div>
+  <div class="row"><span>Total Sessions:</span><span>${data.totalSessions}</span></div>
+  <div class="row"><span>Total Hours:</span><span>${data.totalHours}</span></div>
+</div>
+<div class="divider-solid"></div>
+<div class="center section">
+  <div>TOTAL REVENUE</div>
+  <div class="big">P${Number(data.totalRevenue||0).toFixed(2)}</div>
+</div>
+<div class="divider-solid"></div>
+<div class="center section"><div>*** END OF REPORT ***</div></div>
+<script>window.onload=()=>{window.print();window.onafterprint=()=>window.close();}<\/script>
+</body></html>`;
+}
+
+function openPrintWindow(html) {
+  const win = window.open('', '_blank', 'width=400,height=600');
+  if (!win) { alert('Pop-up blocked! Allow pop-ups for this page in your browser settings, then try again.'); return; }
+  win.document.write(html);
+  win.document.close();
+}
+
+// ── Unified send (dialog or ESC/POS) ─────────────────────────────────────────
+function isDialogMode() {
+  return printerSettings.platform === 'windows' && printerSettings.connMethod === 'printdialog';
+}
+
+async function printerTestPrint() {
+  if (isDialogMode()) {
+    const html = buildReceiptHTML({
+      shopName: printerSettings.shopName, shopTagline: printerSettings.shopTagline,
+      shopAddress: printerSettings.shopAddress, shopPhone: printerSettings.shopPhone,
+      receiptNo: 'TEST-001',
+      date: new Date().toLocaleDateString('en-PH'),
+      time: new Date().toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'}),
+      seat: 'Desk 01', customer: 'Test Customer', duration: '30 minutes',
+      originalBill: 35, discount: 0, total: 35, paymentType: 'Cash',
+      amountReceived: 50, change: 15, cashier: state.currentUser?.name||'Staff',
+      footerNote: printerSettings.footerNote
+    });
+    openPrintWindow(html);
+    addPrinterLog('Test receipt opened — print dialog will appear', 'success');
+  } else if (window.printer?.isConnected) {
+    try { await window.printer.printTest(); showToast('Test print sent!'); }
+    catch(e) { addPrinterLog('Failed: '+e.message,'error'); alert('Print failed: '+e.message); }
+  } else {
+    alert('No printer connected. For Windows, select "Windows Print Dialog" method — no connection needed.');
+  }
+}
+
+async function printSessionReceipt(rec) {
+  if (isDialogMode()) {
+    openPrintWindow(buildReceiptHTML({
+      shopName: printerSettings.shopName, shopTagline: printerSettings.shopTagline,
+      shopAddress: printerSettings.shopAddress, shopPhone: printerSettings.shopPhone,
+      receiptNo: rec.id.slice(0,8),
+      date: new Date(rec.endTime).toLocaleDateString('en-PH'),
+      time: new Date(rec.endTime).toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'}),
+      seat: rec.seatName, customer: rec.user,
+      duration: (rec.elapsed*60).toFixed(0)+' minutes',
+      originalBill: rec.originalBill||rec.bill, discount: rec.discountAmount||0,
+      total: rec.finalTotal||rec.bill, paymentType: rec.paymentTypeName,
+      amountReceived: rec.amountReceived||0, change: rec.change||0,
+      cashier: rec.handledBy||'Staff', footerNote: printerSettings.footerNote
+    }));
+    addPrinterLog('Receipt opened for printing', 'success');
+  } else if (window.printer?.isConnected) {
+    try {
+      await window.printer.printReceipt({
+        shopName:printerSettings.shopName, shopTagline:printerSettings.shopTagline,
+        shopAddress:printerSettings.shopAddress, shopPhone:printerSettings.shopPhone,
+        receiptNo:rec.id.slice(0,8),
+        date:new Date(rec.endTime).toLocaleDateString('en-PH'),
+        time:new Date(rec.endTime).toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'}),
+        seat:rec.seatName, customer:rec.user,
+        duration:(rec.elapsed*60).toFixed(0)+' minutes',
+        originalBill:rec.originalBill||rec.bill, discount:rec.discountAmount||0,
+        total:rec.finalTotal||rec.bill, paymentType:rec.paymentTypeName,
+        amountReceived:rec.amountReceived||0, change:rec.change||0,
+        cashier:rec.handledBy||'Staff', footerNote:printerSettings.footerNote
+      });
+    } catch(e) { addPrinterLog('Print failed: '+e.message,'error'); }
+  }
+}
+
+async function printEndOfDayReport() {
+  const now = new Date();
+  const todayS = state.sessions.filter(s=>new Date(s.endTime).toDateString()===now.toDateString());
+  if(todayS.length===0){alert('No sessions completed today yet!');return;}
+  const totalRev = todayS.reduce((a,s)=>a+(s.finalTotal||s.bill),0);
+  const totalHrs = todayS.reduce((a,s)=>a+s.elapsed,0);
+  const eodData = {
+    shopName:printerSettings.shopName,
+    date:now.toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric'}),
+    time:now.toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'}),
+    totalSessions:todayS.length, totalHours:totalHrs.toFixed(1),
+    totalRevenue:totalRev, cashier:state.currentUser?.name||'Staff'
+  };
+  if (isDialogMode()) {
+    openPrintWindow(buildEODHTML(eodData));
+    addPrinterLog('EOD Report opened for printing', 'success');
+  } else if (window.printer?.isConnected) {
+    try { await window.printer.printEOD(eodData); showToast('EOD Report Printed!'); }
+    catch(e) { alert('Print failed: '+e.message); }
+  } else {
+    alert('No printer connected. For Windows, select "Windows Print Dialog" method — no connection needed.');
+  }
+}
+
+// ─── Toast ────────────────────────────────────────────────────────────────────
+function showToast(msg) {
+  const t=document.createElement('div');
+  t.textContent=msg;
+  t.style.cssText='position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:var(--accent);color:#0f1923;padding:8px 20px;border-radius:20px;font-weight:800;font-size:13px;z-index:300;pointer-events:none;';
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(),2000);
+}
+
+// ─── PWA Install ──────────────────────────────────────────────────────────────
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('install-banner').style.display = 'flex';
+});
+document.getElementById('install-btn').addEventListener('click', async () => {
+  if(!deferredPrompt) return;
+  deferredPrompt.prompt();
+  const {outcome} = await deferredPrompt.userChoice;
+  deferredPrompt = null;
+  document.getElementById('install-banner').style.display = 'none';
+});
+window.addEventListener('appinstalled', () => { document.getElementById('install-banner').style.display = 'none'; });
+
+// ─── Service Worker ───────────────────────────────────────────────────────────
+if('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(()=>{});
+}
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+initPrinterEngine();
+renderDashboard();
+</script>
+</body>
+</html>
