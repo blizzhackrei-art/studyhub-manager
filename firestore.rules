@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only the ONE shop account may read/write. Replace the email below.
+    match /{document=**} {
+      allow read, write: if request.auth != null
+        && request.auth.token.email == 'shop@yourdomain.com';
+    }
+  }
+}

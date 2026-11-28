@@ -476,6 +476,18 @@ input,select{font-family:var(--font);outline:none;}
   </div>
 </div>
 
+<!-- ═══════════════ SHOP SIGN-IN (Firebase Auth) ═══════════════ -->
+<div id="shop-auth-screen" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:600;flex-direction:column;align-items:center;justify-content:center;padding:20px;">
+  <div class="login-logo"><div class="login-logo-title">StudyHub</div><div class="login-logo-sub">Shop sign-in · once per device</div></div>
+  <div style="width:100%;max-width:340px;">
+    <div class="form-group"><label class="form-label">Shop Email</label><input class="form-input" id="shop-email" type="email" autocomplete="username" placeholder="shop@example.com"/></div>
+    <div class="form-group"><label class="form-label">Shop Password</label><input class="form-input" id="shop-pass" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doShopSignIn()"/></div>
+    <div id="shop-auth-err" style="min-height:18px;font-size:12px;color:var(--red);font-weight:700;margin-bottom:10px;"></div>
+    <button class="btn btn-primary btn-full" id="shop-auth-btn" onclick="doShopSignIn()">Sign in</button>
+    <button class="pin-back" onclick="shopContinueOffline()">Continue offline (local only)</button>
+  </div>
+</div>
+
 <!-- ═══════════════ SIDEBAR ═══════════════ -->
 <div id="sidebar" style="display:none;">
   <div class="sidebar-logo">
@@ -575,6 +587,7 @@ const FirebaseDB = (() => {
   let _onDataChange = null;
   let _pendingQueue = [];
   let _syncInProgress = false;
+  let _auth = null;
 
   // ── LocalStorage helpers ──────────────────────────────────────────────────
   const LS = {
@@ -606,6 +619,7 @@ const FirebaseDB = (() => {
     const scripts = [
       'https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js',
       'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js',
+      'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js',
     ];
     let loaded = 0;
     scripts.forEach(src => {
@@ -629,10 +643,8 @@ const FirebaseDB = (() => {
         if (err.code !== 'failed-precondition' && err.code !== 'unimplemented')
           console.warn('Persistence warning:', err.code);
       });
-      _configured = true;
+      _auth = firebase.auth();
       setConfig(config);
-      await flushQueue();
-      setSyncStatus('synced', 'Synced');
       window.addEventListener('online', handleOnline);
       window.addEventListener('offline', handleOffline);
       return true;
@@ -678,10 +690,45 @@ const FirebaseDB = (() => {
     _syncInProgress = false;
   };
 
+  // ── Shop account (Firebase Auth) ────────────────────────────────────────
+  const authUser = () => new Promise(resolve => {
+    const off = _auth.onAuthStateChanged(u => { off(); resolve(u); });
+  });
+  const signIn = (email, pw) => _auth.signInWithEmailAndPassword(email, pw);
+  const activate = async () => {          // call after sign-in: enables writes + flushes offline queue
+    _configured = true;
+    await flushQueue();
+    setSyncStatus('synced', 'Synced');
+  };
+  const signOutShop = async () => {
+    _listeners.forEach(u => u()); _listeners = [];
+    _configured = false;
+    try { await _auth.signOut(); } catch {}
+    setSyncStatus('local', 'Signed out');
+  };
+
+  // ── Shared counters (receipt numbers) ───────────────────────────────────
+  const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+  const nextCounter = async (name, seed = 0) => {
+    if (!_db || !_configured || !navigator.onLine) return null;
+    try {
+      const ref = _db.collection('meta').doc(name);
+      return await withTimeout(_db.runTransaction(async tx => {
+        const snap = await tx.get(ref);
+        const next = (snap.exists ? (snap.data().value || 0) : seed) + 1;
+        tx.set(ref, { value: next });
+        return next;
+      }), 3000);
+    } catch (e) { console.warn('Counter failed:', e.message); return null; }
+  };
+  const setCounter = async (name, value) => {
+    if (!_db || !_configured) return;
+    try { await _db.collection('meta').doc(name).set({ value }); } catch {}
+  };
+
   const reconnect = async () => {
-    const cfg = getConfig();
-    if (!cfg) return false;
-    try { await init(cfg); return true; } catch { return false; }
+    if (!_configured) return false;
+    try { await flushQueue(); setSyncStatus('synced', 'Back online · Synced'); return true; } catch { return false; }
   };
 
   const disconnect = () => {
@@ -754,14 +801,17 @@ const FirebaseDB = (() => {
     const unsubscribe = _db.collection(collection)
       .onSnapshot({ includeMetadataChanges: false }, (snapshot) => {
         const docs = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
-        LS.set('sh_' + collection, docs);
-        if (onChange) onChange(collection, docs);
+        const coldEmpty = snapshot.metadata.fromCache && docs.length === 0;
+        if (!coldEmpty) LS.set('sh_' + collection, docs);
+        if (onChange) onChange(collection, docs, snapshot.metadata);
         if (_onDataChange) _onDataChange(collection, docs);
         const pendingLabel = _pendingQueue.length > 0 ? ` · ${_pendingQueue.length} pending` : '';
         setSyncStatus('synced', 'Synced · ' + new Date().toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' }) + pendingLabel);
       }, (error) => {
         console.error('Firestore listener error:', error);
-        setSyncStatus('error', 'Sync error');
+        const denied = error && error.code === 'permission-denied';
+        setSyncStatus('error', denied ? 'Access denied · sign in' : 'Sync error');
+        if (denied) window.dispatchEvent(new Event('sh-auth-denied'));
       });
     _listeners.push(unsubscribe);
     return unsubscribe;
@@ -782,6 +832,7 @@ const FirebaseDB = (() => {
   return {
     init, reconnect, disconnect, isConfigured, getConfig,
     set, remove, getAll, listen, seedIfEmpty, flushQueue,
+    authUser, signIn, activate, signOutShop, nextCounter, setCounter,
     get configured() { return _configured; },
     get syncStatus() { return _syncStatus; },
     get pendingCount() { return _pendingQueue.length; },
@@ -801,7 +852,10 @@ function getPaymentTypes() {
     { id: 'gcash', name: 'GCash', isActive: true }
   ];
 }
-function savePaymentTypes(pt) { localStorage.setItem('sh_paymentTypes', JSON.stringify(pt)); }
+function pushConfig(id, payload) {      // shared settings live in Firestore collection "config"
+  if (window.FirebaseDB && window.FirebaseDB.configured) window.FirebaseDB.set('config', id, payload);
+}
+function savePaymentTypes(pt) { localStorage.setItem('sh_paymentTypes', JSON.stringify(pt)); pushConfig('payment_types', { list: pt }); }
 
 // ── User Management ──────────────────────────────────────────────────────────
 function getUsers() {
@@ -810,9 +864,48 @@ function getUsers() {
     { id: 'staff1', name: 'Staff 1', pin: '1111', role: 'staff', color: '#6366f1' }
   ];
 }
-function saveUsers(users) { localStorage.setItem('sh_users', JSON.stringify(users)); }
+function saveUsers(users) { localStorage.setItem('sh_users', JSON.stringify(users)); pushConfig('users', { list: users }); }
+
+// ── PIN hashing (SHA-256 + per-user salt). Needs HTTPS; falls back to plain PIN if unavailable ──
+async function hashPin(pin, salt) {
+  if (!(window.crypto && crypto.subtle)) return null;
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + ':' + pin));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function newSalt() {
+  const a = new Uint8Array(8); crypto.getRandomValues(a);
+  return Array.from(a).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function makePinFields(pin) {
+  const salt = newSalt();
+  const pinHash = await hashPin(pin, salt);
+  return pinHash ? { salt, pinHash } : { pin };
+}
+async function verifyPin(user, entry) {
+  if (user.pinHash) return (await hashPin(entry, user.salt)) === user.pinHash;
+  return user.pin === entry;
+}
+async function migrateUsers() {          // plain PIN -> hash. Runs at startup.
+  const users = getUsers();
+  if (!users.some(u => u.pin !== undefined && !u.pinHash)) return;
+  const out = [];
+  for (const u of users) {
+    if (u.pin !== undefined && !u.pinHash) {
+      const isDefault = (u.id === 'admin' && u.pin === '1234') || (u.id === 'staff1' && u.pin === '1111');
+      const f = await makePinFields(u.pin);
+      if (f.pinHash) {
+        const { pin, ...rest } = u;
+        out.push({ ...rest, ...f, ...((isDefault || u.defaultPin) ? { defaultPin: true } : {}) });
+      } else out.push(u);
+    } else out.push(u);
+  }
+  saveUsers(out);
+}
 function getCurrentUser() { return JSON.parse(localStorage.getItem('sh_currentUser')); }
-function saveCurrentUser(user) { localStorage.setItem('sh_currentUser', JSON.stringify(user)); }
+function saveCurrentUser(user) {          // never store PIN data in the saved session
+  const safe = { id: user.id, name: user.name, role: user.role, color: user.color };
+  localStorage.setItem('sh_currentUser', JSON.stringify(safe));
+}
 function clearCurrentUser() { localStorage.removeItem('sh_currentUser'); }
 
 // ── Auto-reconnect on network restore ───────────────────────────────────────
@@ -1148,6 +1241,17 @@ class ThermalPrinter {
     push(CMD.ALIGN_CENTER);
     if (data.footerNote) { push(this._text(data.footerNote)); push(CMD.LF); }
     push(this._text('Thank you for using StudyHub!')); push(CMD.LF);
+    if (data.wifiVoucher) {                       // WiFi code on the receipt (Bluetooth path)
+      push(this._text(this._divider('='))); push(CMD.LF);
+      push(CMD.ALIGN_CENTER, CMD.BOLD_ON);
+      push(this._text('WiFi VOUCHER CODE')); push(CMD.LF, CMD.BOLD_OFF);
+      push(CMD.FEED_1);
+      push(CMD.BOLD_ON, CMD.DOUBLE_BOTH);
+      push(this._text(data.wifiVoucher)); push(CMD.LF);
+      push(CMD.NORMAL_SIZE, CMD.BOLD_OFF);
+      push(CMD.FEED_1);
+      push(this._text(this._divider('='))); push(CMD.LF);
+    }
     push(CMD.FEED_3, CMD.CUT_PARTIAL);
 
     return new Uint8Array(bytes);
@@ -1229,6 +1333,45 @@ class ThermalPrinter {
   async printReceipt(data) { await this.print(this.buildReceipt(data)); }
   async printTest() { await this.print(this.buildTestPrint()); }
   async printEOD(data) { await this.print(this.buildEODReport(data)); }
+
+  // ── WiFi Voucher Slip Builder (ESC/POS) ───────────────────────────────────
+  buildWifiSlip(data) {
+    const W = this.chars;
+    const bytes = [];
+    const push = (...b) => bytes.push(...b.flat());
+    push(CMD.INIT, CMD.CHAR_SPACING_0, CMD.FONT_A);
+    push(CMD.ALIGN_CENTER, CMD.BOLD_ON, CMD.DOUBLE_BOTH);
+    push(this._text(data.shopName || 'STUDYHUB'));
+    push(CMD.LF, CMD.NORMAL_SIZE, CMD.BOLD_OFF);
+    push(CMD.ALIGN_CENTER);
+    push(this._text('WiFi Access Voucher')); push(CMD.LF);
+    push(this._text(this._divider('='))); push(CMD.LF);
+    push(CMD.ALIGN_LEFT);
+    push(this._text(this._twoCol('Seat:', data.seatName || '-', W))); push(CMD.LF);
+    push(this._text(this._twoCol('Duration:', data.duration || '-', W))); push(CMD.LF);
+    push(this._text(this._twoCol('Network:', data.ssid || 'StudyHub WiFi', W))); push(CMD.LF);
+    push(this._text(this._twoCol('Date:', data.date || '-', W))); push(CMD.LF);
+    push(this._text(this._divider())); push(CMD.LF);
+    push(CMD.ALIGN_CENTER, CMD.BOLD_ON);
+    push(this._text('YOUR WiFi CODE')); push(CMD.LF, CMD.BOLD_OFF);
+    push(CMD.FEED_1);
+    push(CMD.BOLD_ON, CMD.DOUBLE_BOTH);
+    push(this._text(data.voucherCode || '------')); push(CMD.LF);
+    push(CMD.NORMAL_SIZE, CMD.BOLD_OFF);
+    push(CMD.FEED_1);
+    push(this._text(this._divider())); push(CMD.LF);
+    push(CMD.ALIGN_LEFT);
+    push(CMD.BOLD_ON); push(this._text('How to connect:')); push(CMD.LF, CMD.BOLD_OFF);
+    push(this._text('1. Connect to WiFi: ' + (data.ssid || 'StudyHub WiFi'))); push(CMD.LF);
+    push(this._text('2. Open your browser')); push(CMD.LF);
+    push(this._text('3. Enter code: ' + (data.voucherCode || ''))); push(CMD.LF);
+    push(this._text(this._divider('='))); push(CMD.LF);
+    push(CMD.ALIGN_CENTER);
+    if (data.footerNote) { push(this._text(data.footerNote)); push(CMD.LF); }
+    push(CMD.FEED_3, CMD.CUT_PARTIAL);
+    return new Uint8Array(bytes);
+  }
+  async printWifiSlipESC(data) { await this.print(this.buildWifiSlip(data)); }
 }
 
 window.ThermalPrinter = ThermalPrinter;
@@ -1250,17 +1393,27 @@ function getSeatTypes() {
   const stored = localStorage.getItem('sh_seat_types');
   return stored ? JSON.parse(stored) : [...DEFAULT_SEAT_TYPES];
 }
-function saveSeatTypes(types) { localStorage.setItem('sh_seat_types', JSON.stringify(types)); }
+function saveSeatTypes(types) { localStorage.setItem('sh_seat_types', JSON.stringify(types)); pushConfig('seat_types', { list: types }); }
 
 // ─── State ────────────────────────────────────────────────────────────────────
-let _txnCounter = DB.get('sh_txn_counter', 0);
-function nextTxnNo() { _txnCounter++; DB.set('sh_txn_counter', _txnCounter); return _txnCounter; }
-function fmtReceiptNo(endTime) {
+let _txnCounter = DB.get('sh_txn_counter', 0);        // last number from the shared cloud counter
+let _offlineCounter = DB.get('sh_txn_offline', 0);    // per-device counter, used only while offline
+const _deviceTag = (() => {
+  let t = localStorage.getItem('sh_device_tag');
+  if (!t) { t = Math.random().toString(36).slice(2, 4).toUpperCase(); localStorage.setItem('sh_device_tag', t); }
+  return t;
+})();
+async function getReceiptNo(endTime) {
   const d = new Date(endTime);
-  const ymd = d.getFullYear().toString() +
-    (d.getMonth()+1).toString().padStart(2,'0') +
-    d.getDate().toString().padStart(2,'0');
-  return ymd + '-' + _txnCounter.toString().padStart(4,'0');
+  const ymd = d.getFullYear().toString() + (d.getMonth()+1).toString().padStart(2,'0') + d.getDate().toString().padStart(2,'0');
+  let n = null;
+  if (window.FirebaseDB && window.FirebaseDB.nextCounter) n = await window.FirebaseDB.nextCounter('receipt', _txnCounter);
+  if (n !== null && n !== undefined) {
+    _txnCounter = n; DB.set('sh_txn_counter', n);
+    return ymd + '-' + String(n).padStart(4, '0');            // 20261126-0042
+  }
+  _offlineCounter++; DB.set('sh_txn_offline', _offlineCounter);
+  return ymd + '-' + _deviceTag + '-' + String(_offlineCounter).padStart(3, '0');   // 20261126-A7-003 (offline)
 }
 // HH:MM format for elapsed hours (reports)
 function fmtHHMM(hrs) {
@@ -1297,66 +1450,168 @@ let state = {
 
 // ─── Firebase Config ──────────────────────────────────────────────────────────
 const firebaseConfig = {
-  apiKey: "AIzaSyBlGHfc916HTzQsa5Io_mcRUA8HxnUhCbk",
-  authDomain: "studyhub-7d67d.firebaseapp.com",
-  projectId: "studyhub-7d67d",
-  storageBucket: "studyhub-7d67d.firebasestorage.app",
-  messagingSenderId: "904508619714",
-  appId: "1:904508619714:web:8904bd8a1d6bf8488b345b"
+  apiKey: "AIzaSyBrWiI9D5EGkb9-I9GyK2NbELN6Kb7YUmE",
+  authDomain: "study-hub-time-manager.firebaseapp.com",
+  projectId: "study-hub-time-manager",
+  storageBucket: "study-hub-time-manager.firebasestorage.app",
+  messagingSenderId: "550589209887",
+  appId: "1:550589209887:web:c5a8d73a2a0a96c4fb242a",
+  measurementId: "G-R5R9S7TZRZ"
 };
 
 // ─── Save ─────────────────────────────────────────────────────────────────────
-const save = () => {
+const _synced = { seats: {}, rates: {}, sessions: {} };    // id -> hash of what the cloud already has
+const _stable = v => Array.isArray(v) ? '[' + v.map(_stable).join(',') + ']'
+  : (v && typeof v === 'object') ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + _stable(v[k])).join(',') + '}'
+  : JSON.stringify(v);
+const _hash = o => { const c = { ...o }; delete c._updatedAt; return _stable(c); };
+function markSynced(col, docs) { _synced[col] = {}; docs.forEach(d => { _synced[col][d.id] = _hash(d); }); }
+function syncCollection(col, list, force = false) {       // write ONLY changed docs
+  if (!(window.FirebaseDB && window.FirebaseDB.configured)) return;
+  list.forEach(d => {
+    const h = _hash(d);
+    if (force || _synced[col][d.id] !== h) { _synced[col][d.id] = h; window.FirebaseDB.set(col, d.id, d); }
+  });
+}
+const save = (force = false) => {
   DB.set('sh_seats', state.seats);
   DB.set('sh_rates', state.rates);
   DB.set('sh_sessions', state.sessions);
-  if (window.FirebaseDB && window.FirebaseDB.configured) {
-    state.seats.forEach(seat => window.FirebaseDB.set('seats', seat.id, seat));
-    state.rates.forEach(rate => window.FirebaseDB.set('rates', rate.id, rate));
-    state.sessions.slice(0,200).forEach(session => window.FirebaseDB.set('sessions', session.id, session));
-  }
+  syncCollection('seats', state.seats, force);
+  syncCollection('rates', state.rates, force);
+  syncCollection('sessions', state.sessions, force);
 };
 
 // ─── Firebase Init ────────────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', async () => {
-  // Show login first
+  renderLoginUsers();
+  try { await migrateUsers(); } catch (e) { console.warn('PIN migration failed:', e); }
   renderLoginUsers();
 
-  // Restore session if previously logged in
+  // Restore session if previously logged in (user may have been deleted since)
   const savedUser = getCurrentUser();
   if (savedUser) {
-    loginUser(savedUser, false); // skip pin
+    const full = getUsers().find(u => u.id === savedUser.id);
+    if (full) loginUser(full, false);
   }
 
   try {
     await window.FirebaseDB.init(firebaseConfig);
-    // Real-time listeners — guarded: won't overwrite if a reset just cleared the data
-    window.FirebaseDB.listen('seats', (col, docs) => {
-      if (window._resetInProgress) return;
-      if (docs.length > 0) { state.seats = docs; DB.set('sh_seats', docs); renderScreen(state.currentScreen); }
-    });
-    window.FirebaseDB.listen('sessions', (col, docs) => {
-      if (window._resetInProgress) return;
-      if (docs.length > 0) { state.sessions = docs; DB.set('sh_sessions', docs); }
-    });
-    window.FirebaseDB.listen('rates', (col, docs) => {
-      if (window._resetInProgress) return;
-      if (docs.length > 0) { state.rates = docs; DB.set('sh_rates', docs); }
-    });
-    // ── Voucher pools real-time listener ──────────────────────────────────
-    // Each pool is stored as a separate Firestore doc (id = seatType key).
-    // The listener reassembles them into the flat array that getVoucherPools() expects.
-    window.FirebaseDB.listen('voucher_pools', (col, docs) => {
-      if (window._resetInProgress) return;
-      // Always sync — even if empty (e.g. all pools deleted from another device)
-      DB.set('sh_voucher_pools', docs);
-      updateVoucherBadge();
-      if (state.currentScreen === 'vouchers') renderVouchersScreen();
-    });
+    const shopUser = await window.FirebaseDB.authUser();
+    if (shopUser) await startSync(); else showShopAuth();
   } catch (e) {
     console.warn('Firebase not available, using local storage only:', e.message);
     document.getElementById('sync-text').textContent = 'Local only';
   }
+});
+
+// ── Real-time sync (runs after shop sign-in) ──────────────────────────────────
+let _syncStarted = false;
+const _firstServer = {};
+async function startSync() {
+  if (_syncStarted) return;
+  _syncStarted = true;
+  const FB = window.FirebaseDB;
+  await FB.activate();
+  const live = fn => (col, docs, meta) => { if (window._resetInProgress) return; fn(docs, meta || {}); };
+  const coldEmpty = (docs, meta) => meta.fromCache && docs.length === 0;     // empty offline cache = no info
+  // First answer from the SERVER: if cloud is empty but this device has data, upload it instead of wiping it.
+  const seedFirst = (col, docs, meta, localList) => {
+    if (meta.fromCache || _firstServer[col]) return false;
+    _firstServer[col] = true;
+    if (docs.length === 0 && localList.length > 0) { syncCollection(col, localList, true); return true; }
+    return false;
+  };
+
+  FB.listen('seats', live((docs, meta) => {
+    if (coldEmpty(docs, meta) || seedFirst('seats', docs, meta, state.seats)) return;
+    state.seats = docs; DB.set('sh_seats', docs); markSynced('seats', docs);
+    renderScreen(state.currentScreen);
+  }));
+  FB.listen('sessions', live((docs, meta) => {
+    if (coldEmpty(docs, meta) || seedFirst('sessions', docs, meta, state.sessions)) return;
+    docs.sort((a, b) => (b.endTime || 0) - (a.endTime || 0));               // newest first
+    state.sessions = docs; DB.set('sh_sessions', docs); markSynced('sessions', docs);
+    if (['dashboard', 'sessions', 'reports'].includes(state.currentScreen)) renderScreen(state.currentScreen);
+  }));
+  FB.listen('rates', live((docs, meta) => {
+    if (coldEmpty(docs, meta) || seedFirst('rates', docs, meta, state.rates)) return;
+    state.rates = docs; DB.set('sh_rates', docs); markSynced('rates', docs);
+  }));
+  FB.listen('voucher_pools', live((docs, meta) => {
+    if (coldEmpty(docs, meta)) return;
+    if (!meta.fromCache && !_firstServer.voucher_pools) {
+      _firstServer.voucher_pools = true;
+      if (docs.length === 0 && getVoucherPools().length > 0) { saveVoucherPools(getVoucherPools()); return; }
+    }
+    DB.set('sh_voucher_pools', docs);
+    updateVoucherBadge();
+    if (state.currentScreen === 'vouchers') renderVouchersScreen();
+  }));
+  // users, payment methods, seat types, shop/alert settings
+  FB.listen('config', live((docs, meta) => {
+    if (coldEmpty(docs, meta)) return;
+    const by = {}; docs.forEach(d => { by[d.id] = d; });
+    if (by.users && Array.isArray(by.users.list) && by.users.list.length) {
+      localStorage.setItem('sh_users', JSON.stringify(by.users.list)); renderLoginUsers();
+    }
+    if (by.payment_types && Array.isArray(by.payment_types.list)) {
+      state.paymentTypes = by.payment_types.list; localStorage.setItem('sh_paymentTypes', JSON.stringify(state.paymentTypes));
+    }
+    if (by.seat_types && Array.isArray(by.seat_types.list)) localStorage.setItem('sh_seat_types', JSON.stringify(by.seat_types.list));
+    if (by.shared_settings) applySharedSettings(by.shared_settings);
+    if (!meta.fromCache) {                                                  // server answered: upload what is missing
+      if (!by.users) pushConfig('users', { list: getUsers() });
+      if (!by.payment_types) pushConfig('payment_types', { list: state.paymentTypes });
+      if (!by.seat_types) pushConfig('seat_types', { list: getSeatTypes() });
+      if (!by.shared_settings) pushConfig('shared_settings', sharedSettingsPayload());
+    }
+    if (state.currentScreen === 'settings') renderSettings();
+  }));
+}
+
+// ── Shop sign-in screen ───────────────────────────────────────────────────────
+function showShopAuth(msg) {
+  const el = document.getElementById('shop-auth-screen');
+  if (!el) return;
+  el.style.display = 'flex';
+  document.getElementById('shop-auth-err').textContent = msg || '';
+  document.getElementById('sync-text').textContent = 'Sign-in needed';
+}
+function hideShopAuth() { document.getElementById('shop-auth-screen').style.display = 'none'; }
+async function doShopSignIn() {
+  const email = document.getElementById('shop-email').value.trim();
+  const pass = document.getElementById('shop-pass').value;
+  const err = document.getElementById('shop-auth-err');
+  const btn = document.getElementById('shop-auth-btn');
+  if (!email || !pass) { err.textContent = 'Enter email and password.'; return; }
+  btn.disabled = true; err.textContent = '';
+  try {
+    await window.FirebaseDB.signIn(email, pass);
+    document.getElementById('shop-pass').value = '';
+    hideShopAuth();
+    _syncStarted = false;
+    await startSync();
+  } catch (e) {
+    const code = (e && e.code) || '';
+    err.textContent = /invalid|wrong-password|user-not-found/.test(code) ? 'Wrong email or password.'
+      : code === 'auth/network-request-failed' ? 'No internet. Try again.'
+      : code === 'auth/too-many-requests' ? 'Too many tries. Wait a few minutes.'
+      : code === 'auth/operation-not-allowed' ? 'Email/Password sign-in is not enabled in Firebase.'
+      : (e && e.message) || 'Sign-in failed.';
+  } finally { btn.disabled = false; }
+}
+function shopContinueOffline() { hideShopAuth(); document.getElementById('sync-text').textContent = 'Local only'; }
+async function signOutShopDevice() {
+  if (!confirm('Sign this device out of the shop account? Sync stops until you sign in again.')) return;
+  closeDrawer();
+  _syncStarted = false;
+  await window.FirebaseDB.signOutShop();
+  showShopAuth();
+}
+window.addEventListener('sh-auth-denied', () => {
+  const el = document.getElementById('shop-auth-screen');
+  if (el && el.style.display === 'none') { _syncStarted = false; showShopAuth('Access denied. Sign in with the shop account.'); }
 });
 
 // ═══════════════════ LOGIN SYSTEM ════════════════════════════════════════════
@@ -1425,16 +1680,25 @@ function updatePinDots() {
   });
 }
 
-function checkPin() {
+let _pinFails = 0, _pinLockUntil = 0;
+async function checkPin() {
   if (!_loginSelectedUser) return;
-  if (_pinEntry === _loginSelectedUser.pin) {
-    document.getElementById('pin-error').textContent = '';
-    loginUser(_loginSelectedUser, true);
+  const errEl = document.getElementById('pin-error');
+  const now = Date.now();
+  if (now < _pinLockUntil) {
+    errEl.textContent = 'Too many tries. Wait ' + Math.ceil((_pinLockUntil - now) / 1000) + 's.';
+    _pinEntry = ''; updatePinDots(); return;
+  }
+  const full = getUsers().find(u => u.id === _loginSelectedUser.id) || _loginSelectedUser;
+  if (await verifyPin(full, _pinEntry)) {
+    _pinFails = 0; errEl.textContent = '';
+    loginUser(full, true);
   } else {
-    document.getElementById('pin-error').textContent = 'Incorrect PIN. Try again.';
+    _pinFails++;
+    if (_pinFails >= 5) { _pinLockUntil = Date.now() + 30000; _pinFails = 0; errEl.textContent = 'Too many tries. Locked 30s.'; }
+    else errEl.textContent = 'Incorrect PIN. Try again.';
     _pinEntry = '';
     updatePinDots();
-    // Shake animation
     const section = document.querySelector('.pin-section');
     section.style.animation = 'none';
     section.offsetHeight;
@@ -1445,10 +1709,10 @@ function checkPin() {
 function loginUser(user, saveToDB = true) {
   state.currentUser = user;
   if (saveToDB) saveCurrentUser(user);
-  // Hide login, show app
   document.getElementById('login-screen').style.display = 'none';
   updateTopbarUser(user);
   renderScreen(state.currentScreen);
+  if (saveToDB && user.defaultPin) setTimeout(() => openChangePinDrawer(user.id), 500);   // force-change default PINs
 }
 
 function updateTopbarUser(user) {
@@ -1471,6 +1735,7 @@ function openUserMenu() {
     <div style="display:flex;flex-direction:column;gap:8px;">
       ${user.role === 'admin' ? `<button class="btn btn-secondary btn-full" onclick="closeDrawer();navigate('settings');">⚙️ Settings</button>` : ''}
       <button class="btn btn-danger btn-full" onclick="logoutUser()">🚪 Sign Out</button>
+      ${user.role === 'admin' ? `<button class="btn btn-secondary btn-full" onclick="signOutShopDevice()">🔒 Sign out shop account (this device)</button>` : ''}
       <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Cancel</button>
     </div>
   `);
@@ -1963,10 +2228,7 @@ function reprintWifiSlip(sessionId) {
   const s = state.sessions.find(x=>x.id===sessionId);
   if(!s){ showToast('Session not found'); return; }
   if(!s.wifiVoucher){ showToast('No WiFi voucher for this session'); return; }
-  const dur = fmtTime(Math.round(s.elapsed*3600));
-  const html = buildWifiSlipHTML(s.seatName, s.wifiVoucher, dur);
-  openPrintWindow(html);
-  showToast('📶 WiFi slip opened for printing');
+  _sendWifiSlip(s.seatName, s.wifiVoucher, fmtTime(Math.round(s.elapsed*3600)));
 }
 
 // ── REPORTS ───────────────────────────────────────────────────────────────────
@@ -2392,7 +2654,7 @@ function renderUserList() {
       <div class="user-list-avatar" style="background:${u.color||'#00c896'};">${u.name.charAt(0).toUpperCase()}</div>
       <div class="user-list-info">
         <div class="user-list-name">${u.name}</div>
-        <div class="user-list-role">${u.role.charAt(0).toUpperCase()+u.role.slice(1)} · PIN: ${'•'.repeat(u.pin.length)}</div>
+        <div class="user-list-role">${u.role.charAt(0).toUpperCase()+u.role.slice(1)} · PIN: ••••${u.defaultPin ? ' · ⚠ default PIN' : ''}</div>
       </div>
       <div style="display:flex;gap:6px;">
         <button class="btn btn-secondary btn-sm" onclick="openUserForm('${u.id}')">Edit</button>
@@ -2414,7 +2676,7 @@ function openUserForm(userId=null) {
         <option value="admin" ${u?.role==='admin'?'selected':''}>Admin</option>
       </select>
     </div>
-    <div class="form-group"><label class="form-label">PIN (4 digits)</label><input class="form-input" id="uf-pin" type="number" maxlength="4" value="${u?.pin||''}" placeholder="e.g. 1234"/></div>
+    <div class="form-group"><label class="form-label">PIN (4 digits)</label><input class="form-input" id="uf-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" value="" placeholder="${u ? 'Leave blank to keep current PIN' : 'e.g. 4821'}"/></div>
     <div class="form-group"><label class="form-label">Color</label>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
         ${colors.map(c=>`<div onclick="document.querySelectorAll('.color-swatch').forEach(x=>x.classList.remove('sel'));this.classList.add('sel');" class="color-swatch${u?.color===c?' sel':''}" data-color="${c}" style="width:32px;height:32px;border-radius:50%;background:${c};cursor:pointer;border:3px solid ${u?.color===c?'white':'transparent'};transition:border 0.1s;"></div>`).join('')}
@@ -2427,22 +2689,27 @@ function openUserForm(userId=null) {
   `);
 }
 
-function saveUserForm(userId) {
+async function saveUserForm(userId) {
   const name = document.getElementById('uf-name')?.value?.trim();
   const role = document.getElementById('uf-role')?.value;
   const pin = document.getElementById('uf-pin')?.value?.trim();
   const selColor = document.querySelector('.color-swatch.sel');
   const color = selColor?.dataset?.color || '#00c896';
 
-  if (!name || name.length < 1) { alert('Please enter a name.'); return; }
-  if (!pin || pin.length < 4 || !/^\d{4}$/.test(pin)) { alert('PIN must be exactly 4 digits.'); return; }
+  if (!name) { alert('Please enter a name.'); return; }
+  if ((!userId || pin) && !/^\d{4}$/.test(pin || '')) { alert('PIN must be exactly 4 digits.'); return; }
 
   const users = getUsers();
   if (userId) {
-    const idx = users.findIndex(u=>u.id===userId);
-    if (idx>=0) users[idx] = {...users[idx], name, role, pin, color};
+    const idx = users.findIndex(u => u.id === userId);
+    if (idx < 0) return;
+    const old = users[idx];
+    if (old.role === 'admin' && role !== 'admin' && users.filter(u => u.role === 'admin').length < 2) { alert('Keep at least one Admin.'); return; }
+    let next = { ...old, name, role, color };
+    if (pin) { const { pin: _p, defaultPin: _d, ...rest } = next; next = { ...rest, ...(await makePinFields(pin)) }; }
+    users[idx] = next;
   } else {
-    users.push({ id: uid(), name, role, pin, color });
+    users.push({ id: uid(), name, role, color, ...(await makePinFields(pin)) });
   }
   saveUsers(users);
   renderLoginUsers();
@@ -2451,11 +2718,40 @@ function saveUserForm(userId) {
 }
 
 function deleteUser(userId) {
+  const all = getUsers();
+  const target = all.find(u => u.id === userId);
+  if (target && target.role === 'admin' && all.filter(u => u.role === 'admin').length < 2) { alert('Keep at least one Admin.'); return; }
   if (!confirm('Delete this user?')) return;
-  const users = getUsers().filter(u=>u.id!==userId);
-  saveUsers(users);
+  saveUsers(all.filter(u => u.id !== userId));
   renderLoginUsers();
   renderSettings();
+}
+
+function openChangePinDrawer(userId) {
+  openDrawer(`
+    <div class="drawer-title">🔐 Change PIN</div>
+    <div class="info-box warn">This account still uses a default PIN. Set a new 4-digit PIN now.</div>
+    <div class="form-group"><label class="form-label">New PIN (4 digits)</label><input class="form-input" id="np-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"/></div>
+    <div class="form-group"><label class="form-label">Repeat PIN</label><input class="form-input" id="np-pin2" type="password" inputmode="numeric" maxlength="4" autocomplete="off"/></div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <button class="btn btn-primary btn-full" onclick="saveNewPin('${userId}')">Save PIN</button>
+      <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Later</button>
+    </div>`);
+}
+async function saveNewPin(userId) {
+  const a = document.getElementById('np-pin')?.value?.trim() || '';
+  const b = document.getElementById('np-pin2')?.value?.trim() || '';
+  if (!/^\d{4}$/.test(a)) { alert('PIN must be exactly 4 digits.'); return; }
+  if (a !== b) { alert('PINs do not match.'); return; }
+  if (['1234', '1111', '0000'].includes(a)) { alert('Choose a less obvious PIN.'); return; }
+  const users = getUsers();
+  const i = users.findIndex(u => u.id === userId);
+  if (i < 0) return;
+  const { pin, defaultPin, ...rest } = users[i];
+  users[i] = { ...rest, ...(await makePinFields(a)) };
+  saveUsers(users);
+  closeDrawer(); renderLoginUsers(); renderSettings();
+  showToast('✅ PIN updated');
 }
 
 // ── Seat Type Management ──────────────────────────────────────────────────────
@@ -2847,7 +3143,7 @@ function calculateChange() {
   else{el.textContent=`(₱${Math.abs(change).toFixed(2)} short)`;el.style.color='var(--red)';}
 }
 
-function processPayment(seatId, originalBill, elapsed) {
+async function processPayment(seatId, originalBill, elapsed) {
   const selected = document.querySelector('.payment-option.selected');
   if(!selected){alert('Please select a payment method');return;}
   const paymentId = selected.dataset.paymentId;
@@ -2860,6 +3156,7 @@ function processPayment(seatId, originalBill, elapsed) {
   if(discountType==='percentage') discountAmount=originalBill*(discountVal/100);
   else if(discountType==='fixed') discountAmount=discountVal;
   const seat = state.seats.find(s=>s.id===seatId);
+  if(!seat || !seat.session){ alert('This session was already ended (maybe on another device).'); closeDrawer(); renderScreen(state.currentScreen); return; }
   const rate = getRate(seat.rateId);
   const endTime = Date.now();
   let amountReceived=finalTotal, change=0;
@@ -2868,11 +3165,13 @@ function processPayment(seatId, originalBill, elapsed) {
     change=amountReceived-finalTotal;
     if(amountReceived<finalTotal){alert(`Need ₱${(finalTotal-amountReceived).toFixed(2)} more.`);return;}
   }
-  nextTxnNo(); // increment before building
+  const payBtn = document.getElementById('pay-btn');
+  if (payBtn) { payBtn.disabled = true; payBtn.textContent = 'Processing…'; }   // blocks double tap
+  const receiptNo = await getReceiptNo(endTime);
   const record = {
     id:uid(),seatId,seatName:seat.name,seatType:seat.type,
     user:seat.session.user,startTime:seat.session.startTime,endTime,elapsed,
-    receiptNo: fmtReceiptNo(endTime),
+    receiptNo,
     originalBill,discountType,discountValue:discountVal,discountAmount,finalTotal,
     rateName:rate.name,ratePerHour:rate.perHour,minCharge:rate.minCharge,
     paymentType:paymentId,paymentTypeName:paymentType.name,
@@ -3003,10 +3302,12 @@ function deleteRate(rateId) {
   if(state.seats.some(s=>s.rateId===rateId)){alert('This rate is used by seats. Reassign first.');return;}
   if(!confirm('Delete this rate?')) return;
   state.rates=state.rates.filter(r=>r.id!==rateId);
+  if(window.FirebaseDB?.configured) window.FirebaseDB.remove('rates',rateId);
   save();renderSettings();
 }
 function clearHistory() {
   if(!confirm('Clear all session history? Cannot be undone.')) return;
+  if(window.FirebaseDB?.configured) state.sessions.forEach(s=>window.FirebaseDB.remove('sessions',s.id));
   state.sessions=[];save();renderSettings();
 }
 
@@ -3220,6 +3521,17 @@ function doRestore() {
   if (d.printerSettings){ Object.assign(printerSettings, d.printerSettings); savePrinterSettings(); }
   if (d.voucherPools)   { saveVoucherPools(d.voucherPools); }
   if (d.txnCounter)     { DB.set('sh_txn_counter', d.txnCounter); _txnCounter = d.txnCounter; }
+  // push restored data to the cloud; delete cloud docs that are not in the backup
+  if (window.FirebaseDB?.configured) {
+    Object.entries({ seats: d.seats, rates: d.rates, sessions: d.sessions }).forEach(([col, list]) => {
+      if (!list) return;
+      const keep = new Set(list.map(x => x.id));
+      Object.keys(_synced[col]).forEach(id => { if (!keep.has(id)) window.FirebaseDB.remove(col, id); });
+    });
+    if (d.txnCounter) window.FirebaseDB.setCounter('receipt', d.txnCounter);
+  }
+  if (d.users) migrateUsers();
+  save(true);
   closeCenterModal();
   showToast('✅ Restore complete!');
   renderScreen(state.currentScreen);
@@ -3335,6 +3647,9 @@ function doReset() {
   if(selected.includes('counter')) {
     _txnCounter = 0;
     DB.set('sh_txn_counter', 0);
+    _offlineCounter = 0;
+    DB.set('sh_txn_offline', 0);
+    if (window.FirebaseDB?.setCounter) window.FirebaseDB.setCounter('receipt', 0);
   }
 
   closeCenterModal();
@@ -3377,7 +3692,27 @@ let printerSettings = DB.get('sh_printer', {
 });
 let printerLog = [];
 
-function savePrinterSettings() { DB.set('sh_printer', printerSettings); }
+// Settings shared by all devices (printer connection/paper width stay per device)
+const SHARED_SETTING_KEYS = ['shopName','shopTagline','shopAddress','shopPhone','footerNote','receiptFont','receiptFontSize',
+  'wifiSsid','wifiSlipNote','alertEnabled','alertMode','alertVolume','alertRate','alertPitch','alertWarningMsg','alertTimeupMsg',
+  'alertBeepWarningLen','alertBeepTimeupLen','alertBeepFreq'];
+let _lastSharedJSON = '';
+function sharedSettingsPayload() {
+  const o = {};
+  SHARED_SETTING_KEYS.forEach(k => { if (printerSettings[k] !== undefined) o[k] = printerSettings[k]; });
+  return o;
+}
+function applySharedSettings(d) {
+  let changed = false;
+  SHARED_SETTING_KEYS.forEach(k => { if (d[k] !== undefined && printerSettings[k] !== d[k]) { printerSettings[k] = d[k]; changed = true; } });
+  if (changed) DB.set('sh_printer', printerSettings);
+  _lastSharedJSON = JSON.stringify(sharedSettingsPayload());
+}
+function savePrinterSettings() {
+  DB.set('sh_printer', printerSettings);
+  const j = JSON.stringify(sharedSettingsPayload());
+  if (j !== _lastSharedJSON) { _lastSharedJSON = j; pushConfig('shared_settings', sharedSettingsPayload()); }
+}
 
 // ══════════════════════════════════════════════════════════════════════════════
 // ALERT ENGINE  —  Voice-over (Web Speech API) + Web Audio beeps
@@ -4533,18 +4868,40 @@ function buildWifiSlipHTML(seatName, voucherCode, duration) {
 </body></html>`;
 }
 
-function printWifiSlip(rec) {
-  if(!rec.wifiVoucher) { showToast('No voucher attached to this session'); return; }
-  const dur = fmtTime(Math.round(rec.elapsed*3600));
-  const html = buildWifiSlipHTML(rec.seatName, rec.wifiVoucher, dur);
-  openPrintWindow(html);
-  addPrinterLog('WiFi slip opened for printing', 'success');
+function buildWifiSlipData(seatName, voucherCode, duration) {
+  return {
+    shopName: printerSettings.shopName || 'STUDYHUB',
+    seatName, voucherCode, duration,
+    ssid: printerSettings.wifiSsid || 'StudyHub WiFi',
+    footerNote: printerSettings.wifiSlipNote || 'Valid for this session only.',
+    date: new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }),
+  };
 }
-
-function printWifiSlipDirect(seatName, voucherCode, duration) {
-  const html = buildWifiSlipHTML(seatName, voucherCode, duration);
-  openPrintWindow(html);
-  addPrinterLog('WiFi slip opened for printing', 'success');
+async function printWifiSlip(rec) {
+  if (!rec.wifiVoucher) { showToast('No voucher attached to this session'); return; }
+  await _sendWifiSlip(rec.seatName, rec.wifiVoucher, fmtTime(Math.round(rec.elapsed * 3600)));
+}
+async function printWifiSlipDirect(seatName, voucherCode, duration) {
+  await _sendWifiSlip(seatName, voucherCode, duration);
+}
+// Router: Windows dialog mode -> HTML popup | Bluetooth/USB connected -> ESC/POS direct | else HTML popup
+async function _sendWifiSlip(seatName, voucherCode, duration) {
+  if (isDialogMode()) {
+    openPrintWindow(buildWifiSlipHTML(seatName, voucherCode, duration));
+    addPrinterLog('WiFi slip opened for printing', 'success');
+  } else if (window.printer?.isConnected) {
+    try {
+      await window.printer.printWifiSlipESC(buildWifiSlipData(seatName, voucherCode, duration));
+      addPrinterLog('WiFi slip printed', 'success');
+      showToast('📶 WiFi slip printed!');
+    } catch (e) {
+      addPrinterLog('WiFi slip print failed: ' + e.message, 'error');
+      showToast('Print failed — check printer connection');
+    }
+  } else {
+    openPrintWindow(buildWifiSlipHTML(seatName, voucherCode, duration));
+    addPrinterLog('No printer connected — opened print dialog', 'warn');
+  }
 }
 
 // ── Patch processPayment to mark voucher used on checkout ─────────────────────
@@ -4579,8 +4936,20 @@ document.getElementById('install-btn').addEventListener('click', async () => {
 window.addEventListener('appinstalled', () => { document.getElementById('install-banner').style.display = 'none'; });
 
 // ─── Service Worker ───────────────────────────────────────────────────────────
-if('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').catch(()=>{});
+if ('serviceWorker' in navigator) {
+  let _hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(() => {});      // relative path: works in any subfolder
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (_hadController) showUpdateBanner(); else _hadController = true;
+  });
+}
+function showUpdateBanner() {
+  if (document.getElementById('update-banner')) return;
+  const b = document.createElement('div');
+  b.id = 'update-banner';
+  b.style.cssText = 'position:fixed;top:12px;left:12px;right:12px;z-index:700;background:var(--surface);border:1.5px solid var(--accent);border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 32px rgba(0,0,0,0.4);font-size:13px;font-weight:700;';
+  b.innerHTML = '<span style="flex:1;">New version ready.</span><button class="btn btn-primary btn-sm" onclick="location.reload()">Reload</button><button class="btn btn-secondary btn-sm" onclick="this.parentElement.remove()">Later</button>';
+  document.body.appendChild(b);
 }
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
