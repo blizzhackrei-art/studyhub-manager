@@ -3,11 +3,58 @@
 ## Files
 | File | Purpose |
 |---|---|
-| index.html | The whole app |
+| index.html | The whole web app (PWA / shared core) |
+| native-bridge.js | Native capability layer (Electron / Capacitor) |
 | sw.js | Offline mode + updates |
 | manifest.json | Install as app |
 | icons/ | App icons (placeholders - replace with your logo) |
 | firestore.rules | Database security rules |
+| platform/windows/ | Windows desktop app (Electron) |
+| platform/android/ | Android app (Capacitor) |
+| tools/sync-web.js | Copies web assets into both apps |
+| tools/serve.js | Tiny static server for the PWA (`npm run pwa`) |
+| tools/check-syntax.js | Parses every inline script block |
+| tools/smoke-dom.js | Headless boot test for Electron / Android / browser |
+| AGENTS.md | Architecture notes for developers/AI agents |
+| .agents/skills/ | Helper skills for AI coding agents (not used by the app). Includes `caveman` (short-reply style) |
+
+## Three ways to run it
+
+All three use the same code. Data (`localStorage`, `sh_*` keys) is identical, so
+a Backup file moves between them.
+
+| Target | Best for | Printing |
+|---|---|---|
+| **PWA (browser)** | phones/tablets, no install | WebUSB, Web Bluetooth, LAN bridge, print dialog |
+| **Windows app** | shop counter PC | silent print to any installed printer, or raw ESC/POS — no bridge |
+| **Android app** | shop phone/tablet, offline | native Bluetooth (BLE + SPP), USB OTG, LAN TCP |
+
+Quick start:
+
+```bash
+# PWA (no Python needed)
+npm run pwa                         # open http://localhost:8000
+#   or: python -m http.server 8000
+
+# Windows app
+cd platform/windows && npm install && npm start
+
+# Copy web changes into the native apps
+node tools/sync-web.js
+
+# Check the single-file app after edits
+npm test                            # syntax + headless boot (Electron/Android/browser)
+```
+
+Legacy LAN printing bridges (PWA on a shop PC):
+
+```bash
+npm run bridge:win                  # HTTP → Windows printer, port 8766
+npm run bridge:ws                   # WebSocket → TCP 9100, port 8765
+```
+
+See `platform/windows/README.md` and `platform/android/README.md` for build and
+printer setup. Firebase sync is still optional — the apps work fully offline.
 
 ---
 ## PART A - Test on your PC (10 min, no hosting needed)
@@ -103,6 +150,62 @@ Default plans are samples: Monthly P500 / 10% off, Quarterly P1,300 / 15%, Yearl
 - Dashboard shows an orange alert when memberships expire within 7 days.
 - Only Admin can edit, suspend, or delete members and plans. Staff can register and renew.
 - Camera scanning for time-in/time-out comes in Step 4.
+- **Lifetime plan:** Members > **Plans** > Add Plan > tick **Lifetime Membership**. Days Valid greys out. Lifetime members show a green **Lifetime** badge, never expire, get no Renew button, and still get the plan discount. Renewal is only for members on a days plan (the renew list hides Lifetime plans).
+
+## PART G - Test Convert Session Type (new)
+Seat > occupied seat > **Convert to Time Limited** (Open sessions) or **Convert to Open Time** (Time Limited sessions). Admin and Staff can both use it.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Start an **Open** session. Wait 2 min. Tap the seat | Button **Convert to Time Limited** shows |
+| 2 | Convert. Set total 0h 1m | Red warning: limit must be longer than time used. Cannot convert |
+| 3 | Set total 1h 0m > Convert | Seat tile shows countdown (about 58 min left) and the hourglass badge |
+| 4 | Tap the seat | Button changes to **Convert to Open Time** |
+| 5 | Let a Timed session pass TIME UP. Tap seat > **Convert to Open Time** | Warning "overtime will now be billed". Bill After Convert is higher than Bill Now |
+| 6 | Confirm | Seat tile counts up again. No more TIME UP alert |
+| 7 | Convert a Timed session near its limit to another limit | 5-min warning and TIME UP voice/beep fire again for the new limit |
+| 8 | Second device | Seat shows the new session type within seconds |
+
+- The new limit is counted from the **session start**, not from now (used 40 min + limit 1h = 20 min left).
+- The WiFi voucher is not changed. Its real duration is set in the hotspot/router, not in this app.
+
+## PART H - Test WiFi on/off, Clear All, Lifetime (new)
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Members > Plans > Add Plan > tick **Lifetime Membership** | Days Valid disabled. Save: plan list says `Lifetime` |
+| 2 | Register a member on that plan | Badge **Lifetime**. Card says `Valid Lifetime`. No Renew button |
+| 3 | Register a member on Monthly. Tap **Renew** | Works. Lifetime plan is not in the list |
+| 4 | Vouchers tab > a pool with used + in-use vouchers > **Clear Used** | Only used ones removed |
+| 5 | Same pool > **Clear All** > OK | Every voucher removed, including In Use. Warning shows how many are In Use |
+| 6 | Settings > **WiFi Settings** > switch **Use WiFi Vouchers** OFF | Vouchers menu and Settings tile disappear |
+| 7 | Same screen: set SSID `ShopNet`, Password `abc12345` > Save | Saved. Works on every device |
+| 8 | Start a session | No voucher box. No voucher assigned |
+| 9 | Pay > Receipt screen > **🖨 Receipt** | WiFi Network + Password printed at the bottom |
+| 10 | Receipt screen > **📶 WiFi Slip** (also Sessions > **📶 WiFi**) | Slip shows SSID, Password and how to connect, no code |
+| 11 | Switch vouchers back ON | Vouchers menu returns. Codes assigned again. Pools untouched |
+
+- Default is ON, so existing shops behave as before until Admin switches it off.
+- Old sessions that already have a voucher code still reprint their code slip.
+- The WiFi password is stored in the shared settings, so it syncs to all devices.
+
+## PART D2 - Test Windows desktop app printing
+Run the installer (`platform/windows/dist/StudyHub-Setup-3.0.0.exe`) or the
+portable exe. No Node, no terminal, no bridge.
+1. Settings > Printer > **This Windows App**.
+2. Pick the installed printer (e.g. `POS58 Printer`) > Save > **Test Print**.
+3. A receipt prints without any dialog.
+4. Finish a session with a WiFi voucher. Tap **Receipt**, then **WiFi Slip**.
+5. If your printer needs native QR/cut commands, switch **Print mode** to
+   **Raw ESC/POS** and test again.
+6. Unplug the network cable and repeat — printing must still work.
+
+## PART D3 - Test Android app printing
+Install the APK, then:
+1. Settings > Printer > **This Android App**.
+2. Choose **Bluetooth (Classic / SPP)**, tap **Scan**, pick the printer, Save.
+3. **Test Print**. Repeat for **USB OTG** and **Network / LAN**.
+4. Put the phone in airplane mode (Bluetooth/USB still on) and repeat — the app
+   must print and still load data.
 
 ## PART F - Cloud read limit (new)
 The app live-syncs only the last 31 days of sessions. This keeps Firebase reads flat all year.
@@ -116,4 +219,8 @@ Older sessions: Sessions tab or Reports > All > tap **Load older**. It loads onc
 - **Members missing on a device**: check the top bar says Synced. Sign in with the shop account.
 - **Forgot Admin PIN**: Firebase Console > Firestore > `config` > `users` document > delete it. Reload the app. Defaults return (Admin 1234).
 - **Printer will not connect**: pair in Android first. Power-cycle printer. Close other printer apps.
+- **Windows app does not print**: Settings > Printer > This Windows App > pick the exact printer name the app lists > Save > Test Print. For raw mode, the printer must be installed and online.
+- **Android app prints but the browser cannot**: expected — the APK uses native Bluetooth/USB, the browser uses Chrome's Web Bluetooth/WebUSB.
+- **Both LAN bridges at once**: `ws-bridge.js` uses port `8765`, `win-bridge.js` uses `8766`. Set `WS_PORT` / `PORT` to override.
+- **PWA shows an old version after a native rebuild**: hard-reload once; the service worker is versioned (`studyhub-v6`).
 - Make a backup first: Settings > Backup & Restore.

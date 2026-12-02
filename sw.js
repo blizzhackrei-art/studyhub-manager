@@ -1,9 +1,9 @@
-// StudyHub service worker v4
+// StudyHub service worker v6
 // - Pages/scripts: NETWORK first (new versions arrive), cache as offline fallback
 // - Firebase SDK + fonts: cache first (so the app also starts offline)
 // - Firestore/Auth API calls: never touched
-const CACHE_NAME = 'studyhub-v5';
-const CORE = ['./', './index.html', './manifest.json'];
+const CACHE_NAME = 'studyhub-v6';
+const CORE = ['./', './index.html', './manifest.json', './native-bridge.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(

@@ -1,10 +1,23 @@
 {
-  "name": "studyhub-win-bridge",
-  "version": "2.0.0",
-  "description": "StudyHub Windows Printer Bridge — sends ESC/POS print jobs from the browser to any installed Windows printer",
-  "main": "win-bridge.js",
+  "name": "studyhub",
+  "version": "3.0.0",
+  "private": true,
+  "description": "StudyHub Manager — offline-first PWA with Windows and Android shells and thermal printer support",
   "scripts": {
-    "start": "node win-bridge.js"
+    "pwa": "node tools/serve.js",
+    "sync": "node tools/sync-web.js",
+    "check": "node tools/check-syntax.js",
+    "test": "node tools/check-syntax.js && node tools/smoke-dom.js",
+    "desktop": "npm --prefix platform/windows start",
+    "desktop:dist": "npm --prefix platform/windows run dist",
+    "android:sync": "node tools/sync-web.js",
+    "bridge:win": "node win-bridge.js",
+    "bridge:ws": "node ws-bridge.js"
   },
-  "dependencies": {}
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "jsdom": "^29.0.0"
+  }
 }

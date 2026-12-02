@@ -3236,6 +3236,7 @@ window.addEventListener('online', () => {
 });
 
 </script>
+<script src="native-bridge.js"></script>
 <script>
 // ── printer.js (inlined) ─────────────────────────────────────
 /**
@@ -3574,6 +3575,13 @@ class ThermalPrinter {
       push(CMD.NORMAL_SIZE, CMD.BOLD_OFF);
       push(CMD.FEED_1);
       push(this._text(this._divider('='))); push(CMD.LF);
+    } else if (data.wifiSsid) {                   // vouchers OFF: fixed WiFi on the receipt
+      push(this._text(this._divider('='))); push(CMD.LF);
+      push(CMD.ALIGN_CENTER, CMD.BOLD_ON);
+      push(this._text('WiFi')); push(CMD.LF, CMD.BOLD_OFF);
+      push(this._text('Network: ' + data.wifiSsid)); push(CMD.LF);
+      if (data.wifiPassword) { push(this._text('Password: ' + data.wifiPassword)); push(CMD.LF); }
+      push(this._text(this._divider('='))); push(CMD.LF);
     }
     push(CMD.FEED_3, CMD.CUT_PARTIAL);
 
@@ -3668,7 +3676,7 @@ class ThermalPrinter {
     push(this._text(data.shopName || 'STUDYHUB'));
     push(CMD.LF, CMD.NORMAL_SIZE, CMD.BOLD_OFF);
     push(CMD.ALIGN_CENTER);
-    push(this._text('WiFi Access Voucher')); push(CMD.LF);
+    push(this._text(data.voucherCode ? 'WiFi Access Voucher' : 'WiFi Access')); push(CMD.LF);
     push(this._text(this._divider('='))); push(CMD.LF);
     push(CMD.ALIGN_LEFT);
     push(this._text(this._twoCol('Seat:', data.seatName || '-', W))); push(CMD.LF);
@@ -3676,19 +3684,36 @@ class ThermalPrinter {
     push(this._text(this._twoCol('Network:', data.ssid || 'StudyHub WiFi', W))); push(CMD.LF);
     push(this._text(this._twoCol('Date:', data.date || '-', W))); push(CMD.LF);
     push(this._text(this._divider())); push(CMD.LF);
-    push(CMD.ALIGN_CENTER, CMD.BOLD_ON);
-    push(this._text('YOUR WiFi CODE')); push(CMD.LF, CMD.BOLD_OFF);
-    push(CMD.FEED_1);
-    push(CMD.BOLD_ON, CMD.DOUBLE_BOTH);
-    push(this._text(data.voucherCode || '------')); push(CMD.LF);
-    push(CMD.NORMAL_SIZE, CMD.BOLD_OFF);
-    push(CMD.FEED_1);
-    push(this._text(this._divider())); push(CMD.LF);
-    push(CMD.ALIGN_LEFT);
-    push(CMD.BOLD_ON); push(this._text('How to connect:')); push(CMD.LF, CMD.BOLD_OFF);
-    push(this._text('1. Connect to WiFi: ' + (data.ssid || 'StudyHub WiFi'))); push(CMD.LF);
-    push(this._text('2. Open your browser')); push(CMD.LF);
-    push(this._text('3. Enter code: ' + (data.voucherCode || ''))); push(CMD.LF);
+    if (data.voucherCode) {
+      push(CMD.ALIGN_CENTER, CMD.BOLD_ON);
+      push(this._text('YOUR WiFi CODE')); push(CMD.LF, CMD.BOLD_OFF);
+      push(CMD.FEED_1);
+      push(CMD.BOLD_ON, CMD.DOUBLE_BOTH);
+      push(this._text(data.voucherCode)); push(CMD.LF);
+      push(CMD.NORMAL_SIZE, CMD.BOLD_OFF);
+      push(CMD.FEED_1);
+      push(this._text(this._divider())); push(CMD.LF);
+      push(CMD.ALIGN_LEFT);
+      push(CMD.BOLD_ON); push(this._text('How to connect:')); push(CMD.LF, CMD.BOLD_OFF);
+      push(this._text('1. Connect to WiFi: ' + (data.ssid || 'StudyHub WiFi'))); push(CMD.LF);
+      push(this._text('2. Open your browser')); push(CMD.LF);
+      push(this._text('3. Enter code: ' + data.voucherCode)); push(CMD.LF);
+    } else {                                           // vouchers OFF: fixed WiFi
+      if (data.password) {
+        push(CMD.ALIGN_CENTER, CMD.BOLD_ON);
+        push(this._text('WiFi PASSWORD')); push(CMD.LF, CMD.BOLD_OFF);
+        push(CMD.FEED_1);
+        push(CMD.BOLD_ON, CMD.DOUBLE_HEIGHT);
+        push(this._text(data.password)); push(CMD.LF);
+        push(CMD.NORMAL_SIZE, CMD.BOLD_OFF);
+        push(CMD.FEED_1);
+      }
+      push(this._text(this._divider())); push(CMD.LF);
+      push(CMD.ALIGN_LEFT);
+      push(CMD.BOLD_ON); push(this._text('How to connect:')); push(CMD.LF, CMD.BOLD_OFF);
+      push(this._text('1. Connect to WiFi: ' + (data.ssid || 'StudyHub WiFi'))); push(CMD.LF);
+      push(this._text(data.password ? '2. Enter the password above' : '2. Open network, no password')); push(CMD.LF);
+    }
     push(this._text(this._divider('='))); push(CMD.LF);
     push(CMD.ALIGN_CENTER);
     if (data.footerNote) { push(this._text(data.footerNote)); push(CMD.LF); }
@@ -3745,7 +3770,7 @@ class ThermalPrinter {
     push(this._text(this._twoCol('ID:', data.id, W))); push(CMD.LF);
     push(this._text(this._twoCol('Plan:', data.plan || '-', W))); push(CMD.LF);
     if (data.discountPct > 0) { push(this._text(this._twoCol('Discount:', data.discountPct + '% off', W))); push(CMD.LF); }
-    push(this._text(this._twoCol('Valid until:', data.validUntil || '-', W))); push(CMD.LF);
+    push(this._text(this._twoCol(data.lifetime ? 'Valid:' : 'Valid until:', data.validUntil || '-', W))); push(CMD.LF);
     push(this._text(this._divider())); push(CMD.LF);
     push(CMD.ALIGN_CENTER);
     if (data.qrMode === 'native') push(this._qrNative(data.payload, 6));
@@ -4235,6 +4260,7 @@ const NAV_LABELS = {
 };
 
 function navigate(screen) {
+  if (screen === 'vouchers' && !vouchersOn()) screen = 'dashboard';
   state.currentScreen = screen;
   SCREENS.forEach(s => {
     document.getElementById('screen-'+s).classList.toggle('active', s===screen);
@@ -4255,7 +4281,7 @@ document.querySelectorAll('.nav-tab').forEach(el => el.addEventListener('click',
 function buildSidebar() {
   const nav = document.getElementById('sidebar-nav');
   if(!nav) return;
-  nav.innerHTML = SCREENS.map(s=>`
+  nav.innerHTML = SCREENS.filter(s => s !== 'vouchers' || vouchersOn()).map(s=>`
     <div class="sidebar-item ${s===state.currentScreen?'active':''}" data-screen="${s}" onclick="navigate('${s}')">
       <span style="font-size:18px;">${NAV_LABELS[s].icon}</span>
       <span>${NAV_LABELS[s].label}</span>
@@ -4507,7 +4533,7 @@ function renderSessions() {
               <div class="list-item-val">${fmt(s.finalTotal||s.bill)}</div>
               <div style="display:flex;gap:4px;margin-top:6px;justify-content:flex-end;">
                 <button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="reprintSession('${s.id}')">🖨 Reprint</button>
-                ${s.wifiVoucher?`<button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="reprintWifiSlip('${s.id}')">📶 WiFi</button>`:''}
+                ${(s.wifiVoucher||fixedWifiOn())?`<button class="btn btn-secondary btn-sm" style="font-size:11px;" onclick="reprintWifiSlip('${s.id}')">📶 WiFi</button>`:''}
               </div>
             </div>
           </div>
@@ -4640,7 +4666,10 @@ function reprintSession(sessionId) {
 function reprintWifiSlip(sessionId) {
   const s = state.sessions.find(x=>x.id===sessionId);
   if(!s){ showToast('Session not found'); return; }
-  if(!s.wifiVoucher){ showToast('No WiFi voucher for this session'); return; }
+  if(!s.wifiVoucher){
+    if(fixedWifiOn()){ _sendWifiSlip(s.seatName, null, fmtTime(Math.round(s.elapsed*3600))); return; }
+    showToast('No WiFi voucher for this session'); return;
+  }
   _sendWifiSlip(s.seatName, s.wifiVoucher, fmtTime(Math.round(s.elapsed*3600)));
 }
 
@@ -4874,12 +4903,21 @@ function renderSettings() {
         ${state.members.some(m=>memberStatus(m).key==='expiring')?`<span class="st-badge warn">EXPIRING</span>`:''}
       </div>
 
+      ${vouchersOn()?`
       <div class="settings-tile" onclick="navigate('vouchers')">
         <span class="st-icon">🎟️</span>
         <span class="st-label">WiFi Vouchers</span>
         <span class="st-sub">${voucherTotal} available</span>
         ${voucherLow>0?`<span class="st-badge warn">LOW</span>`:''}
-      </div>
+      </div>`:''}
+
+      ${isAdmin?`
+      <div class="settings-tile" onclick="openSettingsSection('wifi')">
+        <span class="st-icon">📶</span>
+        <span class="st-label">WiFi Settings</span>
+        <span class="st-sub">${vouchersOn()?'Vouchers ON':(printerSettings.wifiSsid?'Fixed: '+mEsc(printerSettings.wifiSsid):'Vouchers OFF')}</span>
+        ${vouchersOn()?'':`<span class="st-badge">OFF</span>`}
+      </div>`:''}
 
       <div class="settings-tile" onclick="navigate('printer')">
         <span class="st-icon">🖨️</span>
@@ -4981,6 +5019,8 @@ function openSettingsSection(section) {
     openBackupModal();
   } else if (section === 'alerts') {
     openAlertSettingsDrawer();
+  } else if (section === 'wifi') {
+    openWifiSettings();
   }
 }
 
@@ -5309,12 +5349,16 @@ function openSeatDetail(seat) {
       <div class="receipt-row"><span class="lbl">Status</span><span class="val"><span class="pill pill-${seat.status==='available'?'green':seat.status==='occupied'?'purple':seat.status==='reserved'?'warn':'red'}">${seat.status}</span></span></div>
       ${seat.session?`
         <div class="receipt-row"><span class="lbl">Customer</span><span class="val">${seat.session.user}</span></div>
-        <div class="receipt-row"><span class="lbl">Elapsed</span><span class="val" data-timer-seat="${seat.id}">${fmtTime(elapsed)}</span></div>
+        <div class="receipt-row"><span class="lbl">Session</span><span class="val">${seat.session.limitMs?'⏳ Time Limited ('+fmtTime(Math.floor(seat.session.limitMs/1000))+')':'Open Time'}</span></div>
+        <div class="receipt-row"><span class="lbl">${seat.session.limitMs?'Time Left':'Elapsed'}</span><span class="val" data-timer-seat="${seat.id}">${fmtTime(elapsed)}</span></div>
         <div class="receipt-row total"><span class="lbl">Live Bill</span><span class="val" data-bill-seat="${seat.id}">${fmt(bill)}</span></div>
       `:''}
     </div>
     <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
       ${seat.status==='available'?`<button class="btn btn-primary btn-full" onclick="openStartSession('${seat.id}')">▶ Start Session</button>`:''}
+      ${seat.status==='occupied'&&seat.session?(seat.session.limitMs
+        ?`<button class="btn btn-secondary btn-full" onclick="openConvertToOpen('${seat.id}')">🔓 Convert to Open Time</button>`
+        :`<button class="btn btn-secondary btn-full" onclick="openConvertToTimed('${seat.id}')">⏳ Convert to Time Limited</button>`):''}
       ${seat.status==='occupied'?`<button class="btn btn-danger btn-full" onclick="confirmEndSession('${seat.id}')">■ End & Checkout</button>`:''}
       <button class="btn btn-secondary btn-full" onclick="openSeatForm('${seat.id}')">✏ Edit Seat</button>
       <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Close</button>
@@ -5322,11 +5366,147 @@ function openSeatDetail(seat) {
   `);
 }
 
+// ── Convert session type (admin + staff) ─────────────────────────────────────
+// Time Limited = session.limitMs is set. Open Time = limitMs is null.
+// NOTE: use null (never delete the key). Firestore saves with {merge:true}, so a
+// deleted field would stay in the cloud and come back on the next sync.
+function _setSessionLimit(seatId, limitMs) {
+  const seat = state.seats.find(s=>s.id===seatId);
+  if(!seat || !seat.session) return null;
+  const session = {...seat.session, limitMs: limitMs || null};
+  state.seats = state.seats.map(s=>s.id===seatId ? {...s, session} : s);
+  AlertEngine.clearSeat(seatId);            // re-arm 5-min warning / time-up alerts
+  // keep the WiFi voucher record in step (info only, the hotspot enforces its own duration)
+  if(session.wifiVoucher){
+    const pools = getVoucherPools();
+    const pi = pools.findIndex(p=>p.seatType===seat.type);
+    const vi = pi>=0 ? pools[pi].vouchers.findIndex(v=>v.code===session.wifiVoucher) : -1;
+    if(vi>=0){ pools[pi].vouchers[vi] = {...pools[pi].vouchers[vi], limitMs: limitMs || null}; saveVoucherPools(pools); }
+  }
+  save();
+  return session;
+}
+
+function openConvertToOpen(seatId) {
+  const seat = state.seats.find(s=>s.id===seatId);
+  if(!seat || !seat.session || !seat.session.limitMs) return;
+  const rate = getRate(seat.rateId);
+  const rawMs = Date.now() - seat.session.startTime;
+  const over = rawMs > seat.session.limitMs;
+  const billNow = calcBill(seat, Date.now());
+  const billOpen = Math.max(rate.minCharge, rawMs/1000/3600 * rate.perHour);
+  closeDrawer();
+  setTimeout(()=>{
+    openDrawer(`
+      <div class="drawer-title">🔓 Convert to <span class="accent">Open Time</span></div>
+      <div class="receipt">
+        <div class="receipt-row"><span class="lbl">Seat</span><span class="val">${mEsc(seat.name)}</span></div>
+        <div class="receipt-row"><span class="lbl">Customer</span><span class="val">${mEsc(seat.session.user)}</span></div>
+        <div class="receipt-row"><span class="lbl">Time Limit</span><span class="val" style="font-family:var(--mono);">${fmtTime(Math.floor(seat.session.limitMs/1000))}</span></div>
+        <div class="receipt-row"><span class="lbl">Time Used</span><span class="val" style="font-family:var(--mono);">${fmtTime(Math.floor(rawMs/1000))}</span></div>
+        <div class="receipt-row"><span class="lbl">Bill Now (capped)</span><span class="val">${fmt(billNow)}</span></div>
+        <div class="receipt-row total"><span class="lbl">Bill After Convert</span><span class="val">${fmt(billOpen)}</span></div>
+      </div>
+      <div class="info-box ${over?'warn':'accent'}" style="margin:12px 0;">
+        ${over
+          ? '⚠️ The time limit has already passed. The overtime will now be billed.'
+          : 'The countdown stops. Time keeps counting up from the session start and is billed at the hourly rate.'}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn btn-primary btn-full" onclick="doConvertToOpen('${seatId}')">✓ Convert to Open Time</button>
+        <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Cancel</button>
+      </div>
+    `);
+  },200);
+}
+
+function doConvertToOpen(seatId) {
+  if(!_setSessionLimit(seatId, null)){ closeDrawer(); renderScreen(state.currentScreen); return; }
+  closeDrawer();
+  renderScreen(state.currentScreen);
+  showToast('Converted to Open Time');
+}
+
+function openConvertToTimed(seatId) {
+  const seat = state.seats.find(s=>s.id===seatId);
+  if(!seat || !seat.session || seat.session.limitMs) return;
+  const usedSec = Math.floor((Date.now() - seat.session.startTime)/1000);
+  const usedMin = Math.ceil(usedSec/60);
+  // suggest the next full hour above the time already used
+  const sugg = Math.max(60, Math.ceil((usedMin+1)/60)*60);
+  closeDrawer();
+  setTimeout(()=>{
+    openDrawer(`
+      <div class="drawer-title">⏳ Convert to <span class="accent">Time Limited</span></div>
+      <div class="receipt">
+        <div class="receipt-row"><span class="lbl">Seat</span><span class="val">${mEsc(seat.name)}</span></div>
+        <div class="receipt-row"><span class="lbl">Customer</span><span class="val">${mEsc(seat.session.user)}</span></div>
+        <div class="receipt-row"><span class="lbl">Time Used</span><span class="val" style="font-family:var(--mono);">${fmtTime(usedSec)}</span></div>
+      </div>
+      <div class="form-group" style="margin-top:12px;">
+        <label class="form-label">Total time limit (counted from session start)</label>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">Hours</label>
+            <input class="form-input" id="conv-hrs" type="number" min="0" max="23" value="${Math.floor(sugg/60)}" oninput="convertTimedPreview('${seatId}')"/>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Minutes</label>
+            <input class="form-input" id="conv-min" type="number" min="0" max="59" value="${sugg%60}" oninput="convertTimedPreview('${seatId}')"/>
+          </div>
+        </div>
+      </div>
+      <div class="info-box accent" id="conv-preview" style="margin-bottom:12px;"></div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn btn-primary btn-full" onclick="doConvertToTimed('${seatId}')">✓ Convert to Time Limited</button>
+        <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Cancel</button>
+      </div>
+    `);
+    convertTimedPreview(seatId);
+  },200);
+}
+
+function _convLimitMs() {
+  const hrs = parseInt(document.getElementById('conv-hrs')?.value)||0;
+  const min = parseInt(document.getElementById('conv-min')?.value)||0;
+  return (hrs*60 + min) * 60000;
+}
+
+function convertTimedPreview(seatId) {
+  const seat = state.seats.find(s=>s.id===seatId);
+  const el = document.getElementById('conv-preview');
+  if(!seat || !seat.session || !el) return;
+  const limitMs = _convLimitMs();
+  const remain = limitMs - (Date.now() - seat.session.startTime);
+  if(remain <= 0){
+    el.className = 'info-box warn';
+    el.innerHTML = '⚠️ The limit must be longer than the time already used.';
+    return;
+  }
+  const rate = getRate(seat.rateId);
+  const maxBill = Math.max(rate.minCharge, limitMs/3600000 * rate.perHour);
+  el.className = 'info-box accent';
+  el.innerHTML = `Time left after convert: <strong style="font-family:var(--mono);">${fmtTime(Math.floor(remain/1000))}</strong><br>Maximum bill: <strong>${fmt(maxBill)}</strong>`;
+}
+
+function doConvertToTimed(seatId) {
+  const seat = state.seats.find(s=>s.id===seatId);
+  if(!seat || !seat.session){ closeDrawer(); renderScreen(state.currentScreen); return; }
+  const limitMs = _convLimitMs();
+  if(limitMs < 60000){ alert('Please set at least 1 minute.'); return; }
+  if(limitMs <= Date.now() - seat.session.startTime){ alert('The limit must be longer than the time already used.'); return; }
+  _setSessionLimit(seatId, limitMs);
+  closeDrawer();
+  renderScreen(state.currentScreen);
+  showToast('Converted to Time Limited');
+}
+
 function openStartSession(seatId) {
   window._startMember = null;
   const seat = state.seats.find(s=>s.id===seatId);
   if(!seat) return;
-  const pool = getVoucherPool(seat.type);
+  const vOn = vouchersOn();
+  const pool = vOn ? getVoucherPool(seat.type) : null;
   const available = pool ? pool.vouchers.filter(v=>v.status==='available').length : 0;
   const hasPool = !!pool;
   const lowStock = hasPool && available <= 20 && available > 0;
@@ -5340,7 +5520,7 @@ function openStartSession(seatId) {
         <b>${seat.name}</b> · ${seat.type}
       </div>
 
-      ${hasPool ? `
+      ${!vOn ? '' : hasPool ? `
         <div class="info-box ${noStock?'warn':lowStock?'warn':'accent'}" style="margin-bottom:14px;display:flex;align-items:center;gap:10px;">
           <span style="font-size:20px;">${noStock?'❌':lowStock?'⚠️':'📶'}</span>
           <div>
@@ -5440,7 +5620,7 @@ function doStartSession(seatId) {
     assignedVoucher = manualInput.value.trim().toUpperCase();
   } else {
     // Auto-assign from pool
-    assignedVoucher = assignVoucherFromPool(seat.type, limitMs);
+    assignedVoucher = vouchersOn() ? assignVoucherFromPool(seat.type, limitMs) : null;
   }
 
   const session = {id:uid(), user:name, startTime:Date.now()};
@@ -5683,7 +5863,7 @@ function showReceipt(rec) {
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       ${isPrinterReady()?`
         <button class="btn btn-secondary" style="flex:1;" onclick="printSessionReceipt(window._lastRec)">🖨️ Receipt</button>
-        ${hasVoucher?`<button class="btn btn-secondary" style="flex:1;" onclick="printWifiSlip(window._lastRec)">📶 WiFi Slip</button>`:''}
+        ${(hasVoucher||fixedWifiOn())?`<button class="btn btn-secondary" style="flex:1;" onclick="printWifiSlip(window._lastRec)">📶 WiFi Slip</button>`:''}
       `:''}
       <button class="btn btn-primary" style="flex:1;" onclick="closeDrawer();renderScreen(state.currentScreen);">Done</button>
     </div>
@@ -5919,10 +6099,18 @@ function doBackup() {
     }
   };
   const json = JSON.stringify(backup, null, 2);
+  const dateStr = new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+  const NB = window.NativeBridge;
+  if (NB && NB.isNative) {
+    NB.exportFile(`studyhub_backup_${dateStr}.json`, json, 'application/json')
+      .then(r => showToast(r && r.path ? '✅ Backup saved to ' + r.path : '✅ Backup saved!'))
+      .catch(e => showToast('Backup failed — ' + (e && e.message ? e.message : e)));
+    closeCenterModal();
+    return;
+  }
   const blob = new Blob([json], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const dateStr = new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
   a.href = url;
   a.download = `studyhub_backup_${dateStr}.json`;
   a.click();
@@ -6166,6 +6354,13 @@ let printerSettings = DB.get('sh_printer', {
   lanIp: '',
   lanPort: 9100,
   lanBridgePort: 8765,
+  // Native shells (Electron / Capacitor)
+  nativePrinterName: '',
+  winPrintMode: 'html',           // 'html' (installed driver) or 'raw' (ESC/POS)
+  nativeTransport: 'auto',        // auto | ble | spp | usb | lan
+  nativeDeviceId: '',
+  nativePrinterIp: '',
+  nativePrinterPort: 9100,
   autoPrint: false,
   receiptFont: 'ibm',
   receiptFontSize: '10',
@@ -6182,10 +6377,11 @@ let printerSettings = DB.get('sh_printer', {
   alertBeepFreq: 880,
 });
 let printerLog = [];
+applyVoucherFeature();       // hide the Vouchers menu when the feature is off
 
 // Settings shared by all devices (printer connection/paper width stay per device)
 const SHARED_SETTING_KEYS = ['shopName','shopTagline','shopAddress','shopPhone','footerNote','receiptFont','receiptFontSize',
-  'wifiSsid','wifiSlipNote','alertEnabled','alertMode','alertVolume','alertRate','alertPitch','alertWarningMsg','alertTimeupMsg',
+  'wifiSsid','wifiPassword','voucherEnabled','wifiSlipNote','alertEnabled','alertMode','alertVolume','alertRate','alertPitch','alertWarningMsg','alertTimeupMsg',
   'alertBeepWarningLen','alertBeepTimeupLen','alertBeepFreq'];
 let _lastSharedJSON = '';
 function sharedSettingsPayload() {
@@ -6196,7 +6392,7 @@ function sharedSettingsPayload() {
 function applySharedSettings(d) {
   let changed = false;
   SHARED_SETTING_KEYS.forEach(k => { if (d[k] !== undefined && printerSettings[k] !== d[k]) { printerSettings[k] = d[k]; changed = true; } });
-  if (changed) DB.set('sh_printer', printerSettings);
+  if (changed) { DB.set('sh_printer', printerSettings); try { applyVoucherFeature(); } catch (e) {} }
   _lastSharedJSON = JSON.stringify(sharedSettingsPayload());
 }
 function savePrinterSettings() {
@@ -6369,6 +6565,7 @@ const AlertEngine = (() => {
 
 // Windows Print Dialog: no connection needed — just open a styled popup and call window.print()
 function isPrinterReady() {
+  if (window.NativeBridge && window.NativeBridge.isNative) return true;   // packaged app always has a print path
   return printerSettings.platform === 'windows' && printerSettings.connMethod === 'printdialog'
     || window.printer?.isConnected;
 }
@@ -6392,10 +6589,15 @@ function addPrinterLog(msg, level='info') {
 function renderPrinterStatus() {
   const bar = document.getElementById('pr-statusbar');
   if(!bar) return;
+  const NB = window.NativeBridge;
+  const isNative = !!(NB && NB.isNative);
   const isDialogMode = printerSettings.platform === 'windows' && printerSettings.connMethod === 'printdialog';
   const escOk = window.printer?.isConnected;
-  const ok = isDialogMode || escOk;
-  const label = isDialogMode ? 'Windows Print Dialog · Ready' : escOk ? (window.printer.connType+' · '+(window.printer.printerName||'')) : '';
+  const ok = isNative || isDialogMode || escOk;
+  const nativeLabel = NB && NB.host === 'electron'
+    ? 'Windows app' + (printerSettings.nativePrinterName ? ' · ' + printerSettings.nativePrinterName : ' · default printer')
+    : 'Android app · ' + (printerSettings.nativeTransport || 'auto');
+  const label = isNative ? nativeLabel : isDialogMode ? 'Windows Print Dialog · Ready' : escOk ? (window.printer.connType+' · '+(window.printer.printerName||'')) : '';
   bar.innerHTML =
     '<div class="printer-dot '+(ok?'connected':'disconnected')+'"></div>' +
     '<div style="flex:1;">' +
@@ -6403,6 +6605,160 @@ function renderPrinterStatus() {
       '<div class="printer-status-sub">'+(ok ? printerSettings.paperWidth+'mm paper · Ready to print' : 'Choose your platform below')+'</div>' +
     '</div>' +
     (escOk ? '<button class="btn btn-danger btn-sm" onclick="printerDisconnect()">Disconnect</button>' : '');
+}
+
+// ═══════════════════ NATIVE PRINTER UI (WINDOWS APP / ANDROID APP) ════════════
+function _escNative(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function nativePrinterPanelHTML() {
+  const NB = window.NativeBridge;
+  if (!NB || !NB.isNative) return '';
+
+  if (NB.host === 'electron') {
+    const printers = window._nativePrinters || [];
+    const fallback = (printers.find(p => p.isDefault) || printers[0] || {}).name || '';
+    const current = printerSettings.nativePrinterName || fallback;
+    const opts = printers.length
+      ? printers.map(p => '<option value="'+_escNative(p.name)+'" '+(current===p.name?'selected':'')+'>'+_escNative(p.displayName||p.name)+(p.isDefault?' (default)':'')+'</option>').join('')
+      : '<option value="">Default Windows printer</option>';
+    return '<div class="card" style="padding:16px;margin-bottom:16px;border:1.5px solid var(--accent);">' +
+      '<div class="sec-heading" style="margin-top:0;">🖥️ This Windows App</div>' +
+      '<div class="form-group"><label class="form-label">Printer</label><select class="form-select" id="native-printer">'+opts+'</select></div>' +
+      '<div class="form-group"><label class="form-label">Print mode</label><select class="form-select" id="native-mode">' +
+        '<option value="html" '+(printerSettings.winPrintMode!=='raw'?'selected':'')+'>HTML receipt — any Windows driver (recommended)</option>' +
+        '<option value="raw" '+(printerSettings.winPrintMode==='raw'?'selected':'')+'>Raw ESC/POS — thermal direct</option>' +
+      '</select></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button class="btn btn-secondary" onclick="nativePrinterRefresh()">↻ Refresh</button>' +
+        '<button class="btn btn-secondary" onclick="nativePrinterSave()">💾 Save</button>' +
+        '<button class="btn btn-primary" onclick="printerTestPrint()">🖨️ Test Print</button>' +
+      '</div>' +
+      '<div class="info-box accent" style="margin-top:10px;">Runs fully offline — no bridge, terminal or Node install needed.</div>' +
+    '</div>';
+  }
+
+  // Capacitor / Android app
+  const t = printerSettings.nativeTransport || 'auto';
+  return '<div class="card" style="padding:16px;margin-bottom:16px;border:1.5px solid var(--accent);">' +
+    '<div class="sec-heading" style="margin-top:0;">📱 This Android App</div>' +
+    '<div class="form-group"><label class="form-label">Connection</label><select class="form-select" id="native-transport">' +
+      '<option value="auto" '+(t==='auto'?'selected':'')+'>Auto — Bluetooth → USB → LAN</option>' +
+      '<option value="ble" '+(t==='ble'?'selected':'')+'>Bluetooth (BLE)</option>' +
+      '<option value="spp" '+(t==='spp'?'selected':'')+'>Bluetooth (Classic / SPP)</option>' +
+      '<option value="usb" '+(t==='usb'?'selected':'')+'>USB OTG</option>' +
+      '<option value="lan" '+(t==='lan'?'selected':'')+'>Network / LAN (TCP)</option>' +
+    '</select></div>' +
+    '<div class="form-group"><label class="form-label">Device (MAC address or name)</label><input class="form-input" id="native-device" value="'+_escNative(printerSettings.nativeDeviceId||'')+'" placeholder="Tap Scan, or type 66:22:11:AA:BB:CC"/></div>' +
+    '<div class="form-row">' +
+      '<div class="form-group"><label class="form-label">Printer IP (LAN)</label><input class="form-input" id="native-ip" value="'+_escNative(printerSettings.nativePrinterIp||'')+'" placeholder="192.168.1.100"/></div>' +
+      '<div class="form-group"><label class="form-label">Port</label><input class="form-input" id="native-port" type="number" value="'+(printerSettings.nativePrinterPort||9100)+'"/></div>' +
+    '</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+      '<button class="btn btn-secondary" onclick="nativePrinterScan()">🔎 Scan</button>' +
+      '<button class="btn btn-secondary" onclick="nativePrinterSave()">💾 Save</button>' +
+      '<button class="btn btn-primary" onclick="printerTestPrint()">🖨️ Test Print</button>' +
+    '</div>' +
+    '<div class="info-box accent" style="margin-top:10px;">Runs fully offline. Bluetooth needs Android 12+ permissions.</div>' +
+  '</div>';
+}
+
+function nativePrinterSave() {
+  const prevTransport = printerSettings.nativeTransport;
+  const prevDevice = printerSettings.nativeDeviceId;
+  const prevIp = printerSettings.nativePrinterIp;
+  _syncNativeForm();
+  savePrinterSettings();
+  // A different printer/transport invalidates the open socket.
+  if (window.NativeBridge && (prevTransport !== printerSettings.nativeTransport ||
+      prevDevice !== printerSettings.nativeDeviceId || prevIp !== printerSettings.nativePrinterIp)) {
+    window.NativeBridge.disconnect().catch(() => {});
+  }
+  showToast('Printer settings saved');
+}
+
+async function nativePrinterRefresh() {
+  try {
+    window._nativePrinters = await window.NativeBridge.listPrinters();
+    addPrinterLog('Found ' + (window._nativePrinters||[]).length + ' printer(s)', 'success');
+  } catch (e) {
+    addPrinterLog('Printer list failed: ' + e.message, 'error');
+  }
+  renderPrinterScreen();
+}
+
+async function nativePrinterScan() {
+  try {
+    const list = await window.NativeBridge.scan({ transport: printerSettings.nativeTransport });
+    if (!list || !list.length) { showToast('No printers found'); return; }
+    const pick = list.map((d,i) => (i+1)+') '+d.name+(d.address ? ' ('+d.address+')' : '')).join('\n');
+    const choice = prompt('Select a printer:\n\n' + pick + '\n\nEnter a number:', '1');
+    const idx = parseInt(choice,10) - 1;
+    if (idx >= 0 && list[idx]) {
+      const dev = list[idx];
+      printerSettings.nativeDeviceId = dev.address || dev.name;
+      // Remember how the device was found so printing takes the right path.
+      if (!printerSettings.nativeTransport || printerSettings.nativeTransport === 'auto') {
+        if (dev.kind === 'ble' || dev.kind === 'spp' || dev.kind === 'usb') {
+          printerSettings.nativeTransport = dev.kind;
+        }
+      }
+      // Persist directly: the form fields still hold the previous selection.
+      // Drop the old socket so the next print connects to the new device.
+      if (window.NativeBridge) window.NativeBridge.disconnect().catch(() => {});
+      savePrinterSettings();
+      renderPrinterScreen();
+      showToast('Selected: ' + dev.name);
+    }
+  } catch (e) {
+    showToast('Scan failed: ' + e.message);
+  }
+}
+
+// Copy the printer panel's current selections into printerSettings without
+// writing to storage — so Test Print uses exactly what is shown on screen.
+function _syncNativeForm() {
+  const p = document.getElementById('native-printer'); if (p) printerSettings.nativePrinterName = p.value;
+  const m = document.getElementById('native-mode'); if (m) printerSettings.winPrintMode = m.value;
+  const t = document.getElementById('native-transport'); if (t) printerSettings.nativeTransport = t.value;
+  const d = document.getElementById('native-device'); if (d) printerSettings.nativeDeviceId = d.value.trim();
+  const ip = document.getElementById('native-ip'); if (ip) printerSettings.nativePrinterIp = ip.value.trim();
+  const port = document.getElementById('native-port'); if (port) printerSettings.nativePrinterPort = parseInt(port.value)||9100;
+}
+
+// Unified native print dispatcher. Returns true when the shell handled the job.
+async function _nativePrintJob(opts) {
+  const NB = window.NativeBridge;
+  if (!NB || !NB.isNative) return false;
+  if (!opts) return true;
+  _syncNativeForm();
+  try {
+    if (NB.host === 'electron') {
+      const raw = printerSettings.winPrintMode === 'raw';
+      if (raw && opts.bytes) {
+        await NB.printRaw(opts.bytes, { printer: printerSettings.nativePrinterName });
+      } else if (opts.html) {
+        await NB.printHtml(opts.html, { printer: printerSettings.nativePrinterName, silent: true, paperWidth: printerSettings.paperWidth });
+      } else if (opts.bytes) {
+        await NB.printRaw(opts.bytes, { printer: printerSettings.nativePrinterName });
+      } else {
+        throw new Error('Nothing to print');
+      }
+    } else {
+      if (!opts.bytes) throw new Error('Raw print data unavailable');
+      await NB.printRaw(opts.bytes, {
+        transport: printerSettings.nativeTransport || 'auto',
+        deviceId: printerSettings.nativeDeviceId || '',
+        ip: printerSettings.nativePrinterIp || '',
+        port: printerSettings.nativePrinterPort || 9100,
+      });
+    }
+    addPrinterLog('Printed via ' + (NB.host === 'electron' ? 'Windows app' : 'Android app'), 'success');
+    return true;
+  } catch (e) {
+    addPrinterLog('Print failed: ' + e.message, 'error');
+    showToast('Print failed — ' + e.message);
+    return true;   // handled: an error toast was shown
+  }
 }
 
 function renderPrinterScreen() {
@@ -6413,19 +6769,22 @@ function renderPrinterScreen() {
   const isLan = printerSettings.connMethod === 'lan';
   const escOk = window.printer?.isConnected;
   const ok = isPrinterReady();
+  const isNativeApp = !!(window.NativeBridge && window.NativeBridge.isNative);
 
   el.innerHTML =
+    (isNativeApp ? nativePrinterPanelHTML() : '') +
     // Status Bar
     '<div class="printer-status-bar" id="pr-statusbar">' +
       '<div class="printer-dot '+(ok?'connected':'disconnected')+'"></div>' +
       '<div style="flex:1;">' +
-        '<div class="printer-status-text">'+(ok?(isDialog?'Ready · Windows Print Dialog':'Connected · '+window.printer?.connType):'Not Connected')+'</div>' +
+        '<div class="printer-status-text">'+(isNativeApp ? ('Ready · ' + (window.NativeBridge.host === 'electron' ? 'Windows app' : 'Android app')) : (ok?(isDialog?'Ready · Windows Print Dialog':'Connected · '+window.printer?.connType):'Not Connected'))+'</div>' +
         '<div class="printer-status-sub">'+(ok?printerSettings.paperWidth+'mm · Ready to print':'Choose your platform below to get started')+'</div>' +
       '</div>' +
       (escOk ? '<button class="btn btn-danger btn-sm" onclick="printerDisconnect()">Disconnect</button>' : '') +
     '</div>' +
 
-    // Platform
+    // Platform — hidden inside the Windows / Android app (the native panel replaces it)
+    (isNativeApp ? '' :
     '<div class="sec-heading">Your Device / Platform</div>' +
     '<div class="platform-tabs">' +
       '<div class="platform-tab '+(isAndroid?'selected':'')+'" onclick="setPrinterPlatform(\'android\')">' +
@@ -6525,7 +6884,7 @@ function renderPrinterScreen() {
       '<div class="card" style="padding:14px;margin-bottom:14px;">' +
         '<div style="display:flex;gap:8px;"><button class="btn btn-primary" style="flex:1;" onclick="printerTestPrint()">🖨️ Test Print</button><button class="btn btn-secondary" onclick="printerDisconnect()">Disconnect</button></div>' +
       '</div>'
-    : '') +
+    : '')) +
 
     // Paper Width
     '<div class="sec-heading">Paper Width</div>' +
@@ -6604,6 +6963,23 @@ function saveReceiptSettings() {
 }
 
 async function printerConnect() {
+  const NB = window.NativeBridge;
+  if (NB && NB.isNative) {
+    if (NB.host === 'capacitor') {
+      addPrinterLog('Connecting native printer…');
+      try {
+        await NB.connect({ transport: printerSettings.nativeTransport, deviceId: printerSettings.nativeDeviceId, ip: printerSettings.nativePrinterIp, port: printerSettings.nativePrinterPort });
+        addPrinterLog('Native printer ready', 'success');
+      } catch (e) {
+        addPrinterLog('Failed: '+e.message, 'error');
+        alert('Connection failed:\n\n'+e.message);
+      }
+    } else {
+      addPrinterLog('Windows app prints to installed printers — no connect step needed', 'info');
+    }
+    renderPrinterScreen();
+    return;
+  }
   addPrinterLog('Connecting ('+printerSettings.connMethod+')...');
   try {
     if(printerSettings.connMethod==='usb') await window.printer.connectUSB();
@@ -6615,6 +6991,7 @@ async function printerConnect() {
   } catch(e) { addPrinterLog('Failed: '+e.message,'error'); alert('Connection failed:\n\n'+e.message); }
 }
 async function printerDisconnect() {
+  if (window.NativeBridge && window.NativeBridge.isNative) { await window.NativeBridge.disconnect(); renderPrinterScreen(); return; }
   if(window.printer?.isConnected) await window.printer.disconnect();
   renderPrinterScreen();
 }
@@ -6708,7 +7085,13 @@ ${data.wifiVoucher?`
   <div style="font-size:${fs-1}pt;letter-spacing:1.5px;font-weight:700;">📶 WiFi VOUCHER CODE</div>
   <div style="font-size:${fs+8}pt;font-weight:700;letter-spacing:4px;margin:4px 0;">${data.wifiVoucher}</div>
   <div style="font-size:${fs-2}pt;">Connect to WiFi · Enter code above</div>
-</div>`:''}
+</div>`:(data.wifiSsid?`
+<div class="divider-solid"></div>
+<div class="center section">
+  <div style="font-size:${fs-1}pt;letter-spacing:1.5px;font-weight:700;">📶 WiFi</div>
+  <div style="font-size:${fs+1}pt;margin:3px 0;">Network: <b>${mEsc(data.wifiSsid)}</b></div>
+  ${data.wifiPassword?`<div style="font-size:${fs+1}pt;margin:3px 0;">Password: <b>${mEsc(data.wifiPassword)}</b></div>`:''}
+</div>`:'')}
 <div class="divider-solid"></div>
 <div class="center section" style="font-size:${fs-1}pt;">
   ${data.footerNote?`<div>${data.footerNote}</div>`:''}
@@ -6807,18 +7190,21 @@ async function printerTestPrint() {
   const testReceiptNo = now.getFullYear().toString() +
     (now.getMonth()+1).toString().padStart(2,'0') +
     now.getDate().toString().padStart(2,'0') + '-TEST';
+  const testData = {
+    shopName: printerSettings.shopName, shopTagline: printerSettings.shopTagline,
+    shopAddress: printerSettings.shopAddress, shopPhone: printerSettings.shopPhone,
+    receiptNo: testReceiptNo,
+    date: now.toLocaleDateString('en-PH'),
+    time: now.toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'}),
+    seat: 'Desk 01', customer: 'Test Customer', duration: '01:30:00',
+    originalBill: 52.50, discount: 5, total: 47.50, paymentType: 'Cash',
+    amountReceived: 50, change: 2.50, cashier: state.currentUser?.name||'Staff',
+    footerNote: printerSettings.footerNote
+  };
+  const html = buildReceiptHTML(testData);
+  const bytes = window.printer ? window.printer.buildTestPrint() : null;
+  if (await _nativePrintJob({ html, bytes })) { renderPrinterScreen(); return; }
   if (isDialogMode()) {
-    const html = buildReceiptHTML({
-      shopName: printerSettings.shopName, shopTagline: printerSettings.shopTagline,
-      shopAddress: printerSettings.shopAddress, shopPhone: printerSettings.shopPhone,
-      receiptNo: testReceiptNo,
-      date: now.toLocaleDateString('en-PH'),
-      time: now.toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'}),
-      seat: 'Desk 01', customer: 'Test Customer', duration: '01:30:00',
-      originalBill: 52.50, discount: 5, total: 47.50, paymentType: 'Cash',
-      amountReceived: 50, change: 2.50, cashier: state.currentUser?.name||'Staff',
-      footerNote: printerSettings.footerNote
-    });
     openPrintWindow(html);
     addPrinterLog('Test receipt opened — print dialog will appear', 'success');
   } else if (window.printer?.isConnected) {
@@ -6847,8 +7233,11 @@ async function printSessionReceipt(rec) {
     amountReceived:rec.amountReceived||0, change:rec.change||0,
     cashier:rec.handledBy||'Staff', footerNote:printerSettings.footerNote,
     wifiVoucher: rec.wifiVoucher || null,
+    wifiSsid: (!rec.wifiVoucher && fixedWifiOn()) ? printerSettings.wifiSsid : null,
+    wifiPassword: (!rec.wifiVoucher && fixedWifiOn()) ? (printerSettings.wifiPassword || '') : '',
     member: rec.memberName || null,
   };
+  if (await _nativePrintJob({ html: buildReceiptHTML(receiptData), bytes: window.printer ? window.printer.buildReceipt(receiptData) : null })) return;
   if (isDialogMode()) {
     openPrintWindow(buildReceiptHTML(receiptData));
     addPrinterLog('Receipt opened for printing', 'success');
@@ -6900,6 +7289,7 @@ async function printEndOfDayReport() {
     seatBreak,
     cashier:state.currentUser?.name||'Staff'
   };
+  if (await _nativePrintJob({ html: buildEODHTML(eodData), bytes: window.printer ? window.printer.buildEODReport(eodData) : null })) return;
   if (isDialogMode()) {
     openPrintWindow(buildEODHTML(eodData));
     addPrinterLog('EOD Report opened for printing', 'success');
@@ -6942,6 +7332,16 @@ function saveVoucherPools(pools) {
     });
   }
 }
+// ── Voucher feature switch + fixed WiFi (used when vouchers are OFF) ──────────
+// printerSettings is declared later in this script, so guard for load order.
+function vouchersOn() { try { return printerSettings.voucherEnabled !== false; } catch (e) { return true; } }
+function fixedWifiOn() { try { return printerSettings.voucherEnabled === false && !!String(printerSettings.wifiSsid || '').trim(); } catch (e) { return false; } }
+function applyVoucherFeature() {
+  buildSidebar();
+  if (!vouchersOn() && state.currentScreen === 'vouchers') navigate('dashboard');
+  else if (state.currentScreen === 'settings') renderSettings();
+}
+
 function getVoucherPool(seatType) {
   return getVoucherPools().find(p => p.seatType === seatType) || null;
 }
@@ -7101,6 +7501,7 @@ function renderVouchersScreen() {
               <div style="display:flex;gap:6px;">
                 <button class="btn btn-secondary btn-sm" onclick="toggleUsedVouchers('${type}')">View Used (${used})</button>
                 <button class="btn btn-danger btn-sm" onclick="clearUsedVouchers('${type}')">🗑 Clear Used</button>
+                <button class="btn btn-danger btn-sm" onclick="clearAllVouchers('${type}')">🗑 Clear All</button>
               </div>
               <div id="used-list-${type.replace(/\s+/g,'-')}" style="display:none;margin-top:8px;">
                 <div class="voucher-used-list">
@@ -7117,18 +7518,7 @@ function renderVouchersScreen() {
     }).join('')}
 
     ${isAdmin ? `
-      <div class="sec-heading" style="margin-top:20px;">⚙️ WiFi Settings</div>
-      <div class="card" style="padding:14px;margin-bottom:14px;">
-        <div class="form-group">
-          <label class="form-label">WiFi SSID (Network Name)</label>
-          <input class="form-input" id="wifi-ssid" value="${printerSettings.wifiSsid||''}" placeholder="e.g. StudyHub_WiFi"/>
-        </div>
-        <div class="form-group">
-          <label class="form-label">WiFi Slip Footer Note</label>
-          <input class="form-input" id="wifi-slip-note" value="${printerSettings.wifiSlipNote||'Valid for this session only.'}" placeholder="e.g. Valid for this session only."/>
-        </div>
-        <button class="btn btn-secondary btn-full" onclick="saveWifiSettings()">💾 Save WiFi Settings</button>
-      </div>
+      <button class="btn btn-secondary btn-full" style="margin-top:20px;" onclick="openWifiSettings()">⚙️ WiFi Settings (on/off, SSID, password)</button>
     ` : ''}
 
     <div style="height:20px;"></div>
@@ -7142,10 +7532,62 @@ function toggleUsedVouchers(type) {
   if(el) el.style.display = el.style.display === 'none' ? '' : 'none';
 }
 
-function saveWifiSettings() {
-  printerSettings.wifiSsid = document.getElementById('wifi-ssid')?.value?.trim() || '';
-  printerSettings.wifiSlipNote = document.getElementById('wifi-slip-note')?.value?.trim() || '';
+function openWifiSettings() {
+  if (state.currentUser?.role !== 'admin') return;
+  const on = vouchersOn();
+  closeDrawer();
+  setTimeout(() => {
+    openDrawer(`
+      <div class="drawer-title">📶 WiFi Settings</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);margin-bottom:14px;">
+        <div>
+          <div style="font-size:14px;font-weight:800;">Use WiFi Vouchers</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:2px;">${on ? 'A voucher code is given to each session' : 'OFF: no voucher codes. Fixed SSID and password print on slip and receipt'}</div>
+        </div>
+        <div onclick="toggleVoucherEnabled()" style="cursor:pointer;width:48px;height:26px;border-radius:13px;background:${on?'var(--accent)':'var(--border)'};position:relative;transition:background 0.2s;flex-shrink:0;">
+          <div style="position:absolute;top:3px;left:${on?'24px':'3px'};width:20px;height:20px;border-radius:50%;background:#fff;transition:left 0.2s;box-shadow:0 1px 3px rgba(0,0,0,0.3);"></div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">WiFi SSID (Network Name)</label>
+        <input class="form-input" id="ws-ssid" value="${mEsc(printerSettings.wifiSsid||'')}" placeholder="e.g. StudyHub_WiFi"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">WiFi Password <span style="color:var(--text3);font-weight:400;text-transform:none;">${on ? '(used when vouchers are OFF)' : '(printed on slip and receipt)'}</span></label>
+        <input class="form-input" id="ws-pass" value="${mEsc(printerSettings.wifiPassword||'')}" placeholder="leave empty for open network" autocomplete="off"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">WiFi Slip Footer Note</label>
+        <input class="form-input" id="ws-note" value="${mEsc(printerSettings.wifiSlipNote||'Valid for this session only.')}" placeholder="e.g. Valid for this session only."/>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn btn-primary btn-full" onclick="saveWifiSettings()">💾 Save WiFi Settings</button>
+        <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Close</button>
+      </div>`);
+  }, 200);
+}
+
+function toggleVoucherEnabled() {
+  saveWifiFields();                                   // keep what was typed
+  printerSettings.voucherEnabled = !vouchersOn();
   savePrinterSettings();
+  applyVoucherFeature();
+  openWifiSettings();
+  showToast(printerSettings.voucherEnabled ? '🎟️ WiFi vouchers ON' : 'WiFi vouchers OFF');
+}
+
+function saveWifiFields() {
+  const g = id => document.getElementById(id);
+  if (g('ws-ssid')) printerSettings.wifiSsid = g('ws-ssid').value.trim();
+  if (g('ws-pass')) printerSettings.wifiPassword = g('ws-pass').value.trim();
+  if (g('ws-note')) printerSettings.wifiSlipNote = g('ws-note').value.trim();
+}
+
+function saveWifiSettings() {
+  saveWifiFields();
+  savePrinterSettings();
+  if (state.currentScreen === 'settings') renderSettings();
+  closeDrawer();
   showToast('✅ WiFi settings saved!');
 }
 
@@ -7250,6 +7692,20 @@ function clearUsedVouchers(seatType) {
   renderVouchersScreen();
 }
 
+function clearAllVouchers(seatType) {
+  const pools = getVoucherPools();
+  const idx = pools.findIndex(p=>p.seatType===seatType);
+  if(idx === -1 || !pools[idx].vouchers.length) return;
+  const total = pools[idx].vouchers.length;
+  const inUse = pools[idx].vouchers.filter(v=>v.status==='in-use').length;
+  const warn = inUse ? `\n\n${inUse} voucher(s) are IN USE by customers sitting now. Their sessions keep the code, but it will not be tracked any more.` : '';
+  if(!confirm(`Remove ALL ${total} vouchers (available, in-use and used) from the "${seatType}" pool?${warn}\n\nThis cannot be undone.`)) return;
+  pools[idx].vouchers = [];
+  saveVoucherPools(pools);
+  showToast(`🗑 Removed all ${total} voucher(s)`);
+  renderVouchersScreen();
+}
+
 // ── WiFi Slip Printer ─────────────────────────────────────────────────────────
 function buildWifiSlipHTML(seatName, voucherCode, duration) {
   const w = printerSettings.paperWidth;
@@ -7340,7 +7796,7 @@ function buildWifiSlipHTML(seatName, voucherCode, duration) {
 
 <div class="center section">
   <div class="shop-name">${shopName}</div>
-  <div class="slip-title">📶 WiFi Access Voucher</div>
+  <div class="slip-title">${voucherCode ? '📶 WiFi Access Voucher' : '📶 WiFi Access'}</div>
 </div>
 
 <div class="divider-solid"></div>
@@ -7354,18 +7810,21 @@ function buildWifiSlipHTML(seatName, voucherCode, duration) {
 
 <div class="divider"></div>
 
-<div class="code-section">
+${voucherCode ? `<div class="code-section">
   <div class="code-label">Your WiFi Code</div>
   <div class="code-value">${voucherCode}</div>
-</div>
+</div>` : (printerSettings.wifiPassword ? `<div class="code-section">
+  <div class="code-label">WiFi Password</div>
+  <div class="code-value" style="font-size:${fs+2}pt;letter-spacing:1px;word-break:break-all;">${mEsc(printerSettings.wifiPassword)}</div>
+</div>` : '')}
 
 <div class="divider"></div>
 
 <div class="section center steps">
   <div><b>How to connect:</b></div>
-  <div>1. Connect to WiFi: <b>${ssid}</b></div>
-  <div>2. Open your browser</div>
-  <div>3. Enter code: <b>${voucherCode}</b></div>
+  <div>1. Connect to WiFi: <b>${mEsc(ssid)}</b></div>
+  ${voucherCode ? `<div>2. Open your browser</div>
+  <div>3. Enter code: <b>${voucherCode}</b></div>` : (printerSettings.wifiPassword ? `<div>2. Enter password: <b>${mEsc(printerSettings.wifiPassword)}</b></div>` : '<div>2. Open network, no password</div>')}
 </div>
 
 <div class="divider-solid"></div>
@@ -7381,19 +7840,25 @@ function buildWifiSlipData(seatName, voucherCode, duration) {
     shopName: printerSettings.shopName || 'STUDYHUB',
     seatName, voucherCode, duration,
     ssid: printerSettings.wifiSsid || 'StudyHub WiFi',
+    password: printerSettings.wifiPassword || '',
     footerNote: printerSettings.wifiSlipNote || 'Valid for this session only.',
     date: new Date().toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }),
   };
 }
 async function printWifiSlip(rec) {
-  if (!rec.wifiVoucher) { showToast('No voucher attached to this session'); return; }
-  await _sendWifiSlip(rec.seatName, rec.wifiVoucher, fmtTime(Math.round(rec.elapsed * 3600)));
+  const dur = fmtTime(Math.round(rec.elapsed * 3600));
+  if (!rec.wifiVoucher) {
+    if (fixedWifiOn()) { await _sendWifiSlip(rec.seatName, null, dur); return; }     // vouchers OFF: fixed SSID/password slip
+    showToast('No voucher attached to this session'); return;
+  }
+  await _sendWifiSlip(rec.seatName, rec.wifiVoucher, dur);
 }
 async function printWifiSlipDirect(seatName, voucherCode, duration) {
   await _sendWifiSlip(seatName, voucherCode, duration);
 }
 // Router: Windows dialog mode -> HTML popup | Bluetooth/USB connected -> ESC/POS direct | else HTML popup
 async function _sendWifiSlip(seatName, voucherCode, duration) {
+  if (await _nativePrintJob({ html: buildWifiSlipHTML(seatName, voucherCode, duration), bytes: window.printer ? window.printer.buildWifiSlip(buildWifiSlipData(seatName, voucherCode, duration)) : null })) return;
   if (isDialogMode()) {
     openPrintWindow(buildWifiSlipHTML(seatName, voucherCode, duration));
     addPrinterLog('WiFi slip opened for printing', 'success');
@@ -7449,10 +7914,16 @@ const addDays = (ts, n) => { const d = new Date(ts); d.setDate(d.getDate() + n);
 const fmtDay = ts => new Date(ts).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
 const toDateInput = ts => { const d = new Date(ts); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 function calcExpiry(startTs, days) { return endOfDay(addDays(startOfDay(startTs), days - 1)); }   // first day counts
+// Lifetime plans: member.lifetime=true. expiresAt stays a real number (far future) so date math,
+// sorting and the old expiry checks never break. Always use validText(m) to show it.
+const LIFETIME_EXPIRES = Date.UTC(2099, 11, 31, 23, 59, 59);
+const planTermLabel = p => p.lifetime ? 'Lifetime' : p.days + ' days';
+const validText = m => m.lifetime ? 'Lifetime' : fmtDay(m.expiresAt);
 function renewBase(m) { return (!m.suspended && m.expiresAt > Date.now()) ? m.expiresAt + 1 : Date.now(); }
 
 function memberStatus(m, now = Date.now()) {
   if (m.suspended) return { key: 'suspended', label: 'Suspended', pill: 'pill-purple' };
+  if (m.lifetime) return { key: 'active', label: 'Lifetime', pill: 'pill-green', days: null };
   const left = Math.ceil((m.expiresAt - now) / 86400000);
   if (now > m.expiresAt) return { key: 'expired', label: 'Expired', pill: 'pill-red', days: left };
   if (left <= 7) return { key: 'expiring', label: 'Expiring · ' + left + 'd', pill: 'pill-warn', days: left };
@@ -7528,11 +7999,11 @@ function renderMemberList() {
       <div class="list-item-main">
         <div class="list-item-title">${mEsc(m.name)} <span class="pill ${st.pill}">${st.label}</span></div>
         <div class="list-item-sub">${m.id} · ${mEsc(m.planName)} · ${m.discountPct || 0}% off${m.phone ? ' · ' + mEsc(m.phone) : ''}</div>
-        <div class="list-item-meta">Valid until ${fmtDay(m.expiresAt)}</div>
+        <div class="list-item-meta">${m.lifetime ? 'Lifetime membership · never expires' : 'Valid until ' + fmtDay(m.expiresAt)}</div>
       </div>
       <div class="list-item-right" style="display:flex;flex-direction:column;gap:4px;">
         <button class="btn btn-secondary btn-sm" onclick="openMemberCard('${m.id}')">🎫 Card</button>
-        <button class="btn btn-primary btn-sm" onclick="openRenewForm('${m.id}')">↻ Renew</button>
+        ${m.lifetime ? '' : `<button class="btn btn-primary btn-sm" onclick="openRenewForm('${m.id}')">↻ Renew</button>`}
         ${isAdmin ? `<button class="btn btn-secondary btn-sm" onclick="openMemberEdit('${m.id}')">✏ Edit</button>` : ''}
       </div>
     </div>`;
@@ -7561,7 +8032,7 @@ function openMemberForm() {
         <div class="form-group"><label class="form-label">Email</label><input class="form-input" id="mf-email" type="email" autocomplete="off" placeholder="for reminders"/></div>
       </div>
       <div class="form-group"><label class="form-label">Plan</label>
-        <select class="form-select" id="mf-plan" onchange="mfPlanChanged()">${plans.map(p => `<option value="${p.id}">${mEsc(p.name)} · ${p.days} days · ${fmt(p.price)} · ${p.discountPct}% off</option>`).join('')}</select></div>
+        <select class="form-select" id="mf-plan" onchange="mfPlanChanged()">${plans.map(p => `<option value="${p.id}">${mEsc(p.name)} · ${planTermLabel(p)} · ${fmt(p.price)} · ${p.discountPct}% off</option>`).join('')}</select></div>
       <div class="form-row">
         <div class="form-group"><label class="form-label">Amount Paid (₱)</label><input class="form-input" id="mf-amount" type="number" min="0" step="0.01" value="${plans[0].price}"/></div>
         <div class="form-group"><label class="form-label">Payment</label><select class="form-select" id="mf-pay">${payOptionsHTML()}</select></div>
@@ -7603,10 +8074,10 @@ function saveNewMember() {
   document.getElementById('mf-save').disabled = true;     // block double tap
   const now = Date.now();
   const m = { id: newMemberId(), name, phone, email, planId: plan.id, planName: plan.name, discountPct: plan.discountPct || 0,
-    startAt: startOfDay(now), expiresAt: calcExpiry(now, plan.days), suspended: false,
+    startAt: startOfDay(now), expiresAt: plan.lifetime ? LIFETIME_EXPIRES : calcExpiry(now, plan.days), lifetime: !!plan.lifetime, suspended: false,
     notes: document.getElementById('mf-notes').value.trim(), createdAt: now, createdBy: state.currentUser?.name || 'Staff' };
   state.members.push(m); saveMembers();
-  recordMemberPayment(m, plan, amount, pt, 'new', m.startAt, m.expiresAt);
+  recordMemberPayment(m, plan, amount, pt, 'new', m.startAt, m.lifetime ? null : m.expiresAt);
   closeDrawer(); renderScreen(state.currentScreen);
   setTimeout(() => openMemberCard(m.id), 300);
 }
@@ -7614,7 +8085,7 @@ function saveNewMember() {
 // ── Card view / print / save ──────────────────────────────────────────────────
 function memberCardData(m) {
   return { shopName: printerSettings.shopName || 'STUDYHUB', name: m.name, id: m.id, plan: m.planName, discountPct: m.discountPct || 0,
-    validUntil: fmtDay(m.expiresAt), payload: MEMBER_PREFIX + m.id, qrMode: printerSettings.qrMode || 'image',
+    validUntil: validText(m), lifetime: !!m.lifetime, payload: MEMBER_PREFIX + m.id, qrMode: printerSettings.qrMode || 'image',
     footerNote: printerSettings.footerNote || '' };
 }
 function openMemberCard(id) {
@@ -7629,7 +8100,7 @@ function openMemberCard(id) {
         <div class="mc-tag">MEMBERSHIP CARD</div>
         <div class="mc-name">${mEsc(m.name)}</div>
         <div class="mc-row">${mEsc(m.planName)}${m.discountPct ? ' · ' + m.discountPct + '% off' : ''}</div>
-        <div class="mc-row">Valid until <b>${fmtDay(m.expiresAt)}</b> <span class="pill ${st.pill}">${st.label}</span></div>
+        <div class="mc-row">${m.lifetime ? 'Valid' : 'Valid until'} <b>${validText(m)}</b> <span class="pill ${st.pill}">${st.label}</span></div>
         <div class="mc-qr">${qrSvg(MEMBER_PREFIX + m.id, 190)}</div>
         <div class="mc-id">${m.id}</div>
       </div>
@@ -7644,6 +8115,7 @@ function openMemberCard(id) {
 async function printMemberCard(id) {
   const m = state.members.find(x => x.id === id); if (!m) return;
   const data = memberCardData(m);
+  if (await _nativePrintJob({ html: buildMemberCardHTML(data), bytes: window.printer ? window.printer.buildMemberCard(data) : null })) return;
   if (isDialogMode()) {
     openPrintWindow(buildMemberCardHTML(data));
     addPrinterLog('Member card opened for printing', 'success');
@@ -7677,7 +8149,7 @@ function buildMemberCardHTML(data) {
 <div class="solid"></div>
 <div class="name">${mEsc(data.name)}</div>
 <div class="row">${mEsc(data.plan)}${data.discountPct ? ' · ' + data.discountPct + '% off' : ''}</div>
-<div class="row">Valid until <b>${mEsc(data.validUntil)}</b></div>
+<div class="row">${data.lifetime ? 'Valid' : 'Valid until'} <b>${mEsc(data.validUntil)}</b></div>
 <div class="qr">${qrSvg(data.payload, 160)}</div>
 <div class="id">${mEsc(data.id)}</div>
 <div class="row">Show this QR at the counter</div>
@@ -7697,7 +8169,7 @@ function downloadMemberCardPNG(id) {
   x.fillStyle = '#111'; x.textAlign = 'left'; x.font = 'bold 34px Arial'; x.fillText(String(m.name).slice(0, 22), 28, 135);
   x.font = '22px Arial'; x.fillStyle = '#444';
   x.fillText(m.planName + (m.discountPct ? ' · ' + m.discountPct + '% off' : ''), 28, 180);
-  x.fillText('Valid until ' + fmtDay(m.expiresAt), 28, 215);
+  x.fillText(m.lifetime ? 'Lifetime membership' : 'Valid until ' + fmtDay(m.expiresAt), 28, 215);
   x.font = 'bold 26px Courier New'; x.fillStyle = '#111'; x.fillText(m.id, 28, 300);
   x.font = '16px Arial'; x.fillStyle = '#666'; x.fillText('Show this QR at the counter', 28, 335);
   const qr = qrcode(0, 'M'); qr.addData(MEMBER_PREFIX + m.id); qr.make();
@@ -7713,8 +8185,9 @@ function downloadMemberCardPNG(id) {
 // ── Renew ─────────────────────────────────────────────────────────────────────
 function openRenewForm(id) {
   const m = state.members.find(x => x.id === id); if (!m) return;
-  const plans = getMemberPlans().filter(p => p.active);
-  if (!plans.length) { alert('No active membership plans. Ask your Admin to add one.'); return; }
+  if (m.lifetime) { showToast('Lifetime members do not need renewal'); return; }
+  const plans = getMemberPlans().filter(p => p.active && !p.lifetime);      // renewal = more days
+  if (!plans.length) { alert('No active day-based plans. Ask your Admin to add one.'); return; }
   const cur = plans.find(p => p.id === m.planId) || plans[0];
   const st = memberStatus(m);
   closeDrawer();
@@ -7748,7 +8221,8 @@ function renewPlanChanged(id, keepAmount) {
 }
 function doRenew(id) {
   const m = state.members.find(x => x.id === id); if (!m) return;
-  const plan = getMemberPlans().find(x => x.id === document.getElementById('rn-plan').value); if (!plan) return;
+  if (m.lifetime) return;
+  const plan = getMemberPlans().find(x => x.id === document.getElementById('rn-plan').value); if (!plan || plan.lifetime) return;
   const amount = parseFloat(document.getElementById('rn-amount').value) || 0;
   const pt = state.paymentTypes.find(x => x.id === document.getElementById('rn-pay').value);
   if (amount > 0 && !pt) { alert('Choose a payment method.'); return; }
@@ -7776,7 +8250,7 @@ function openMemberEdit(id) {
         <div class="form-group"><label class="form-label">Email</label><input class="form-input" id="me-email" type="email" value="${mEsc(m.email || '')}"/></div>
       </div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">Valid Until</label><input class="form-input" id="me-exp" type="date" value="${toDateInput(m.expiresAt)}"/></div>
+        <div class="form-group"><label class="form-label">Valid Until</label>${m.lifetime ? `<input class="form-input" id="me-exp" value="Lifetime" disabled/>` : `<input class="form-input" id="me-exp" type="date" value="${toDateInput(m.expiresAt)}"/>`}</div>
         <div class="form-group"><label class="form-label">Status</label>
           <select class="form-select" id="me-susp"><option value="0" ${m.suspended ? '' : 'selected'}>Normal</option><option value="1" ${m.suspended ? 'selected' : ''}>Suspended</option></select></div>
       </div>
@@ -7791,11 +8265,12 @@ function openMemberEdit(id) {
 function saveMemberEdit(id) {
   const name = document.getElementById('me-name').value.trim();
   const email = document.getElementById('me-email').value.trim();
+  const cur = state.members.find(x => x.id === id);
   const expVal = document.getElementById('me-exp').value;
   if (!name) { alert('Enter the member name.'); return; }
   if (email && !/^\S+@\S+\.\S+$/.test(email)) { alert('Email looks wrong.'); return; }
-  if (!expVal) { alert('Choose the valid-until date.'); return; }
-  const exp = endOfDay(new Date(expVal + 'T00:00:00').getTime());
+  if (!cur?.lifetime && !expVal) { alert('Choose the valid-until date.'); return; }
+  const exp = cur?.lifetime ? cur.expiresAt : endOfDay(new Date(expVal + 'T00:00:00').getTime());
   state.members = state.members.map(x => x.id !== id ? x : { ...x, name, phone: document.getElementById('me-phone').value.trim(), email,
     expiresAt: exp, suspended: document.getElementById('me-susp').value === '1', notes: document.getElementById('me-notes').value.trim() });
   saveMembers(); closeDrawer(); renderScreen(state.currentScreen); showToast('✅ Member updated');
@@ -7820,7 +8295,7 @@ function openPlansManager() {
         ${plans.length ? plans.map(p => `
           <div class="list-item">
             <div class="list-item-main"><div class="list-item-title">${mEsc(p.name)} ${p.active ? '' : '<span class="pill pill-red">off</span>'}</div>
-              <div class="list-item-sub">${p.days} days · ${fmt(p.price)} · ${p.discountPct}% off sessions</div></div>
+              <div class="list-item-sub">${planTermLabel(p)} · ${fmt(p.price)} · ${p.discountPct}% off sessions</div></div>
             <button class="btn btn-secondary btn-sm" onclick="openPlanForm('${p.id}')">Edit</button>
           </div>`).join('') : '<div class="list-item"><div style="font-size:13px;color:var(--text3);">No plans yet.</div></div>'}
       </div>
@@ -7836,7 +8311,7 @@ function openPlanForm(id) {
       <div class="drawer-title">${p ? '✏ Edit Plan' : '➕ Add Plan'}</div>
       <div class="form-group"><label class="form-label">Plan Name</label><input class="form-input" id="pf-name" value="${mEsc(p?.name || '')}" placeholder="e.g. Monthly"/></div>
       <div class="form-row">
-        <div class="form-group"><label class="form-label">Days Valid</label><input class="form-input" id="pf-days" type="number" min="1" value="${p?.days || 30}"/></div>
+        <div class="form-group"><label class="form-label">Days Valid</label><input class="form-input" id="pf-days" type="number" min="1" value="${p?.lifetime ? '' : (p?.days || 30)}" ${p?.lifetime ? 'disabled style="opacity:.4;"' : ''}/></div>
         <div class="form-group"><label class="form-label">Price (₱)</label><input class="form-input" id="pf-price" type="number" min="0" step="0.01" value="${p?.price ?? 500}"/></div>
       </div>
       <div class="form-row">
@@ -7844,6 +8319,10 @@ function openPlanForm(id) {
         <div class="form-group"><label class="form-label">Available</label>
           <select class="form-select" id="pf-active"><option value="1" ${p && !p.active ? '' : 'selected'}>Yes</option><option value="0" ${p && !p.active ? 'selected' : ''}>No (hidden)</option></select></div>
       </div>
+      <label style="display:flex;align-items:center;gap:10px;margin:2px 0 14px;font-size:13px;font-weight:700;cursor:pointer;">
+        <input type="checkbox" id="pf-life" onchange="planLifeToggled()" ${p?.lifetime ? 'checked' : ''} style="width:18px;height:18px;"/>
+        Lifetime Membership <span style="font-weight:400;color:var(--text3);font-size:11px;">never expires, cannot be renewed</span>
+      </label>
       <div class="info-box" style="font-size:11px;">Changes apply to new registrations and renewals. Existing members keep their current discount until they renew.</div>
       <div style="display:flex;flex-direction:column;gap:8px;">
         <button class="btn btn-primary btn-full" onclick="savePlanForm('${id || ''}')">Save</button>
@@ -7852,17 +8331,24 @@ function openPlanForm(id) {
       </div>`);
   }, 200);
 }
+function planLifeToggled() {
+  const life = document.getElementById('pf-life').checked;
+  const d = document.getElementById('pf-days');
+  d.disabled = life; d.style.opacity = life ? '.4' : '';
+  if (life) d.value = ''; else if (!d.value) d.value = 30;
+}
 function savePlanForm(id) {
   const name = document.getElementById('pf-name').value.trim();
-  const days = parseInt(document.getElementById('pf-days').value);
+  const life = document.getElementById('pf-life').checked;
+  const days = life ? 0 : parseInt(document.getElementById('pf-days').value);
   const price = parseFloat(document.getElementById('pf-price').value);
   const disc = parseFloat(document.getElementById('pf-disc').value);
   if (!name) { alert('Enter a plan name.'); return; }
-  if (!(days >= 1)) { alert('Days must be 1 or more.'); return; }
+  if (!life && !(days >= 1)) { alert('Days must be 1 or more.'); return; }
   if (!(price >= 0)) { alert('Enter a valid price.'); return; }
   if (!(disc >= 0 && disc <= 100)) { alert('Discount must be 0 to 100.'); return; }
   const plans = getMemberPlans();
-  const rec = { id: id || uid(), name, days, price, discountPct: disc, active: document.getElementById('pf-active').value === '1' };
+  const rec = { id: id || uid(), name, days, lifetime: life, price, discountPct: disc, active: document.getElementById('pf-active').value === '1' };
   if (id) { const i = plans.findIndex(x => x.id === id); if (i >= 0) plans[i] = rec; } else plans.push(rec);
   saveMemberPlans(plans); openPlansManager();
 }
@@ -7905,7 +8391,7 @@ function renderMemberPick(m) {
   if (!m) { el.innerHTML = ''; return; }
   const st = memberStatus(m);
   if (st.key === 'active' || st.key === 'expiring') {
-    el.innerHTML = `<div class="info-box accent" style="margin-top:8px;margin-bottom:0;">✓ <b>${mEsc(m.name)}</b> · ${mEsc(m.planName)} · valid until ${fmtDay(m.expiresAt)}${st.key === 'expiring' ? ' <span class="pill pill-warn">' + st.label + '</span>' : ''}<br><b>${m.discountPct || 0}% off</b> will be applied at checkout.</div>`;
+    el.innerHTML = `<div class="info-box accent" style="margin-top:8px;margin-bottom:0;">✓ <b>${mEsc(m.name)}</b> · ${mEsc(m.planName)} · ${m.lifetime ? 'lifetime' : 'valid until ' + fmtDay(m.expiresAt)}${st.key === 'expiring' ? ' <span class="pill pill-warn">' + st.label + '</span>' : ''}<br><b>${m.discountPct || 0}% off</b> will be applied at checkout.</div>`;
   } else if (st.key === 'expired') {
     el.innerHTML = `<div class="info-box warn" style="margin-top:8px;margin-bottom:0;">⚠ <b>${mEsc(m.name)}</b>'s membership expired ${fmtDay(m.expiresAt)}. Starting as a walk-in (no discount).<br><button class="btn btn-primary btn-sm" style="margin-top:6px;" onclick="openRenewForm('${m.id}')">↻ Renew now</button></div>`;
   } else {
@@ -7969,6 +8455,35 @@ function showUpdateBanner() {
 }
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
+// ─── Native platform boot (Windows / Android app) ─────────────────────────────
+(async function initNativeBridge() {
+  const NB = window.NativeBridge;
+  if (!NB || !NB.isNative) return;
+  if (NB.host === 'electron') {
+    printerSettings.platform = 'windows';
+    if (!printerSettings.connMethod || printerSettings.connMethod === 'usb' || printerSettings.connMethod === 'bluetooth') {
+      printerSettings.connMethod = 'printdialog';
+    }
+    try { window._nativePrinters = await NB.listPrinters(); }
+    catch (e) { console.warn('[NativeBridge] listPrinters failed:', e.message); }
+  } else {
+    printerSettings.platform = 'android';
+
+    // Hardware back: close a modal/drawer first, then return to the dashboard,
+    // and only then minimise. Without this the app exits on the first press.
+    const CapApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+    if (CapApp && CapApp.addListener) {
+      CapApp.addListener('backButton', () => {
+        if (document.getElementById('center-overlay')?.classList.contains('open')) { closeCenterModal(); return; }
+        if (document.getElementById('overlay')?.classList.contains('open')) { closeDrawer(); return; }
+        if (state.currentScreen && state.currentScreen !== 'dashboard') { navigate('dashboard'); return; }
+        if (CapApp.minimizeApp) CapApp.minimizeApp();
+      });
+    }
+  }
+  if (state.currentScreen === 'printer') renderPrinterScreen();
+})();
+
 initPrinterEngine();
 updateVoucherBadge();
 renderDashboard();

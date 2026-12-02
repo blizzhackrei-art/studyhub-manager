@@ -24,7 +24,7 @@
  *  6. You'll see:
  *       ✅ StudyHub Windows Printer Bridge running
  *       📋 Available printers: [list of your printers]
- *       🌐 Listening on http://localhost:8765
+ *       🌐 Listening on http://localhost:8766
  *
  * ── IN THE APP ──────────────────────────────────────────────────
  *  - Go to Printer tab → Select "Windows PC" → Select "Windows Bridge"
@@ -37,7 +37,8 @@
  *  - The bridge only listens on localhost (your PC only, not LAN)
  *  - Works with any printer installed in Windows (USB, Network, Shared)
  *  - For LAN access from other devices, change LISTEN_HOST to '0.0.0.0'
- *    and open port 8765 in Windows Firewall
+ *    and open port 8766 in Windows Firewall
+ *  - Port 8765 is reserved for ws-bridge.js (LAN WebSocket)
  */
 
 const http    = require('http');
@@ -46,7 +47,7 @@ const os      = require('os');
 const path    = require('path');
 const fs      = require('fs');
 
-const PORT        = process.env.PORT || 8765;
+const PORT        = process.env.PORT || 8766;   // 8765 belongs to ws-bridge.js
 const LISTEN_HOST = process.env.HOST || '127.0.0.1'; // localhost only by default
 
 // ── Get list of installed Windows printers ───────────────────────────────────
