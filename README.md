@@ -80,11 +80,40 @@ Needs the live HTTPS URL (not localhost). Use Chrome on Android.
 5. Finish a session with a WiFi voucher. Tap **Receipt**, then **WiFi Slip**. Both print direct, no dialog.
 6. Sessions tab > **Reprint** and **WiFi** also print direct.
 
+---
+## PART E - Test memberships (new)
+Default plans are samples: Monthly P500 / 10% off, Quarterly P1,300 / 15%, Yearly P4,500 / 20%. Admin edits them: Members > Plans.
+
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Settings > **Members** tile > **+ Member** | Register form opens |
+| 2 | Name, phone, plan Monthly, payment Cash > Register | Card with QR + ID like `SH-4F7K2Q` |
+| 3 | Tap **Print Card** | Android Bluetooth: prints direct (QR image, about 4-5 sec). Windows: print dialog |
+| 4 | Scan the printed QR with a phone camera | Shows `SHM:SH-4F7K2Q` |
+| 5 | Dashboard > green seat > Start Session > **Member** box: type or scan ID | Name auto-fills. Green box "10% off" |
+| 6 | End & Checkout | Discount 10% already filled in |
+| 7 | Members > Edit > set Valid Until to yesterday | Status Expired |
+| 8 | Start a session with that member | "Expired - Renew now". No discount |
+| 9 | Tap **Renew** > Confirm | New expiry. Active members extend from their current expiry |
+| 10 | Reports > Today | "Membership Sales" card. Revenue says "incl. P... members" |
+| 11 | Second device | Member appears within seconds |
+
+- USB QR scanner: tap the Member box, scan. It types the code and presses Enter by itself.
+- If the card QR prints as garbage text: Settings > Printer > **Member Card QR** > Image.
+- Dashboard shows an orange alert when memberships expire within 7 days.
+- Only Admin can edit, suspend, or delete members and plans. Staff can register and renew.
+- Camera scanning for time-in/time-out comes in Step 4.
+
+## PART F - Cloud read limit (new)
+The app live-syncs only the last 31 days of sessions. This keeps Firebase reads flat all year.
+Older sessions: Sessions tab or Reports > All > tap **Load older**. It loads once, on demand.
+
 ## Troubleshooting
 - **"Wrong email or password"**: recheck B1 step 3. Email must be exact.
 - **"Email/Password sign-in is not enabled"**: redo B1 step 2.
 - **Top bar "Access denied"**: sign in on that device. Check the rules email matches.
 - **App looks old after update**: close and reopen twice, or clear site data.
+- **Members missing on a device**: check the top bar says Synced. Sign in with the shop account.
 - **Forgot Admin PIN**: Firebase Console > Firestore > `config` > `users` document > delete it. Reload the app. Defaults return (Admin 1234).
 - **Printer will not connect**: pair in Android first. Power-cycle printer. Close other printer apps.
 - Make a backup first: Settings > Backup & Restore.

@@ -2,7 +2,7 @@
 // - Pages/scripts: NETWORK first (new versions arrive), cache as offline fallback
 // - Firebase SDK + fonts: cache first (so the app also starts offline)
 // - Firestore/Auth API calls: never touched
-const CACHE_NAME = 'studyhub-v4';
+const CACHE_NAME = 'studyhub-v5';
 const CORE = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', e => {
