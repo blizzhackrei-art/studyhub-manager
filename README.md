@@ -16,6 +16,7 @@
 | tools/check-syntax.js | Parses every inline script block |
 | tools/smoke-dom.js | Headless boot test for Electron / Android / browser |
 | AGENTS.md | Architecture notes for developers/AI agents |
+| docs/DATABASE-SYNC-PLAN.md | Plan (not built): SQLite local + Firestore or Supabase sync, pros/cons, cost |
 | .agents/skills/ | Helper skills for AI coding agents (not used by the app). Includes `caveman` (short-reply style) |
 
 ## Three ways to run it
@@ -187,6 +188,29 @@ Seat > occupied seat > **Convert to Time Limited** (Open sessions) or **Convert 
 - Default is ON, so existing shops behave as before until Admin switches it off.
 - Old sessions that already have a voucher code still reprint their code slip.
 - The WiFi password is stored in the shared settings, so it syncs to all devices.
+
+## PART I - Test Member Card design, image preview, RFID card numbers (new)
+| # | Do this | Expect |
+|---|---|---|
+| 1 | Settings > **Member Card** (or Members > **🎨 Card**) | Designer opens with a live preview |
+| 2 | Type a Business Name. Pick a logo file. Pick an accent color. Choose Light / Dark / Accent | Preview changes at once. **Save Design** keeps it, **Reset to Default** undoes it |
+| 3 | Open any member > **🖼 Image** | Image preview shows first. Same look as the card on screen |
+| 4 | In the preview tap **💾 Save Image** | PNG file downloads. **← Back to Card** returns |
+| 5 | Register Member > **🎲 Generate** next to RFID Card No. | Random 10-digit number fills the box |
+| 6 | Register. Open the card | Card shows `CARD NO.` under the member ID |
+| 7 | Register a second member with the same number | Alert: already used by (name) |
+| 8 | Start Session > click Member box > scan the RFID card with a USB reader | Member is picked, same as scanning the QR |
+| 9 | Members > Edit > clear the card box > Save | Card number is removed |
+| 10 | Another device after sync | Same business name, logo and colors |
+
+- Generated numbers are 10 digits, like the printed number of a 125kHz EM4100 card.
+  They are only numbers in the system. A generated number does not write anything onto
+  a physical card. To use a real card, scan it into the box instead.
+- USB RFID readers act like a keyboard: they type the number and press Enter. Leading
+  zeros are ignored when matching, so `0012345678` and `12345678` find the same member.
+- The logo is shrunk to 256 px and saved in the shared settings, so it syncs to all devices.
+- The thermal paper card stays black and white and has no logo. The Windows print dialog
+  card shows the logo in gray. The on-screen card and the saved image use your colors.
 
 ## PART D2 - Test Windows desktop app printing
 Run the installer (`platform/windows/dist/StudyHub-Setup-3.0.0.exe`) or the

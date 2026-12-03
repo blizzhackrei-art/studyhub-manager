@@ -3768,6 +3768,7 @@ class ThermalPrinter {
     push(CMD.NORMAL_SIZE, CMD.BOLD_OFF);
     push(CMD.ALIGN_LEFT);
     push(this._text(this._twoCol('ID:', data.id, W))); push(CMD.LF);
+    if (data.cardNo) { push(this._text(this._twoCol('Card No:', data.cardNo, W))); push(CMD.LF); }
     push(this._text(this._twoCol('Plan:', data.plan || '-', W))); push(CMD.LF);
     if (data.discountPct > 0) { push(this._text(this._twoCol('Discount:', data.discountPct + '% off', W))); push(CMD.LF); }
     push(this._text(this._twoCol(data.lifetime ? 'Valid:' : 'Valid until:', data.validUntil || '-', W))); push(CMD.LF);
@@ -4917,6 +4918,12 @@ function renderSettings() {
         <span class="st-label">WiFi Settings</span>
         <span class="st-sub">${vouchersOn()?'Vouchers ON':(printerSettings.wifiSsid?'Fixed: '+mEsc(printerSettings.wifiSsid):'Vouchers OFF')}</span>
         ${vouchersOn()?'':`<span class="st-badge">OFF</span>`}
+      </div>
+
+      <div class="settings-tile" onclick="openSettingsSection('cardDesign')">
+        <span class="st-icon">🎨</span>
+        <span class="st-label">Member Card</span>
+        <span class="st-sub">Name, logo, colors</span>
       </div>`:''}
 
       <div class="settings-tile" onclick="navigate('printer')">
@@ -5021,6 +5028,8 @@ function openSettingsSection(section) {
     openAlertSettingsDrawer();
   } else if (section === 'wifi') {
     openWifiSettings();
+  } else if (section === 'cardDesign') {
+    openCardDesigner();
   }
 }
 
@@ -5544,7 +5553,7 @@ function openStartSession(seatId) {
       </div>
       <div class="form-group">
         <label class="form-label">Member (optional) <span style="color:var(--text3);font-weight:400;text-transform:none;">scan QR or type ID / name</span></label>
-        <input class="form-input" id="start-member" placeholder="SH-XXXXXX or name" autocomplete="off" oninput="memberSuggest()" onkeydown="memberKey(event)" style="font-family:var(--mono);"/>
+        <input class="form-input" id="start-member" placeholder="SH-XXXXXX, name, or scan QR / RFID" autocomplete="off" oninput="memberSuggest()" onkeydown="memberKey(event)" style="font-family:var(--mono);"/>
         <div id="member-suggest"></div>
         <div id="member-info"></div>
       </div>
@@ -6381,7 +6390,7 @@ applyVoucherFeature();       // hide the Vouchers menu when the feature is off
 
 // Settings shared by all devices (printer connection/paper width stay per device)
 const SHARED_SETTING_KEYS = ['shopName','shopTagline','shopAddress','shopPhone','footerNote','receiptFont','receiptFontSize',
-  'wifiSsid','wifiPassword','voucherEnabled','wifiSlipNote','alertEnabled','alertMode','alertVolume','alertRate','alertPitch','alertWarningMsg','alertTimeupMsg',
+  'wifiSsid','wifiPassword','voucherEnabled','cardName','cardLogo','cardColor','cardBg','wifiSlipNote','alertEnabled','alertMode','alertVolume','alertRate','alertPitch','alertWarningMsg','alertTimeupMsg',
   'alertBeepWarningLen','alertBeepTimeupLen','alertBeepFreq'];
 let _lastSharedJSON = '';
 function sharedSettingsPayload() {
@@ -7941,12 +7950,45 @@ function newMemberId() {
   return 'SH-' + uid().toUpperCase();
 }
 const parseMemberInput = q => String(q || '').trim().replace(/^SHM:/i, '').toUpperCase();
-function findMemberExact(q) { const id = parseMemberInput(q); return state.members.find(m => m.id === id) || null; }
+// RFID card numbers: USB readers type the number + Enter (same as the QR scanner).
+// Readers may drop leading zeros, so all-digit numbers also match with zeros stripped.
+const normCardNo = v => String(v || '').replace(/\s+/g, '').toUpperCase();
+function findMemberByCard(q) {
+  const c = normCardNo(q); if (!c) return null;
+  const z = /^\d+$/.test(c) ? c.replace(/^0+/, '') : null;
+  return state.members.find(m => {
+    const mc = normCardNo(m.cardNo); if (!mc) return false;
+    if (mc === c) return true;
+    return z !== null && z !== '' && /^\d+$/.test(mc) && mc.replace(/^0+/, '') === z;
+  }) || null;
+}
+function genCardNo() {            // random 10-digit number, like the printed number of a 125kHz EM4100 card
+  for (let t = 0; t < 50; t++) {
+    const r = new Uint32Array(1); crypto.getRandomValues(r);
+    const n = String(r[0]).padStart(10, '0');
+    if (!findMemberByCard(n)) return n;
+  }
+  return String(Date.now()).slice(-10);
+}
+// returns { ok, value }; empty is fine (card number is optional)
+function readCardField(inputId, selfId) {
+  const v = normCardNo(document.getElementById(inputId)?.value);
+  if (!v) return { ok: true, value: '' };
+  if (!/^[0-9A-Z]{4,20}$/.test(v)) { alert('Card number: 4 to 20 letters or digits only.'); return { ok: false }; }
+  const dup = findMemberByCard(v);
+  if (dup && dup.id !== selfId) { alert('This card number is already used by ' + dup.name + '.'); return { ok: false }; }
+  return { ok: true, value: v };
+}
+function mfGenCard() { const el = document.getElementById('mf-card'); if (el) el.value = genCardNo(); }
+function meGenCard() { const el = document.getElementById('me-card'); if (el) el.value = genCardNo(); }
+function findMemberExact(q) { const id = parseMemberInput(q); return state.members.find(m => m.id === id) || findMemberByCard(q); }
 function searchMembers(q) {
   const t = String(q || '').trim().toLowerCase(); if (!t) return [];
   const id = parseMemberInput(q), digits = t.replace(/\D/g, '');
+  const byCard = findMemberByCard(q);
   return state.members.filter(m =>
-    m.id === id || m.id.toLowerCase().includes(t) || m.name.toLowerCase().includes(t) ||
+    m === byCard || m.id === id || m.id.toLowerCase().includes(t) || m.name.toLowerCase().includes(t) ||
+    (t.length >= 3 && normCardNo(m.cardNo).toLowerCase().includes(t.replace(/\s+/g, ''))) ||
     (digits.length >= 3 && (m.phone || '').replace(/\D/g, '').includes(digits))
   ).slice(0, 6);
 }
@@ -7976,8 +8018,8 @@ function renderMembersScreen() {
       <div class="stat-card c2"><span class="stat-emoji">🎫</span><div class="stat-val">${state.members.length}</div><div class="stat-lbl">Total</div><div class="stat-sub">registered</div></div>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:10px;">
-      <input class="form-input" id="member-q" placeholder="Search name, ID, phone" autocomplete="off" value="${mEsc(state.memberQuery || '')}" oninput="state.memberQuery=this.value;renderMemberList()" style="flex:1;"/>
-      ${isAdmin ? `<button class="btn btn-secondary" onclick="openPlansManager()">⚙ Plans</button>` : ''}
+      <input class="form-input" id="member-q" placeholder="Search name, ID, phone, card no." autocomplete="off" value="${mEsc(state.memberQuery || '')}" oninput="state.memberQuery=this.value;renderMemberList()" style="flex:1;"/>
+      ${isAdmin ? `<button class="btn btn-secondary" onclick="openPlansManager()">⚙ Plans</button><button class="btn btn-secondary" onclick="openCardDesigner()">🎨 Card</button>` : ''}
     </div>
     <div class="filter-chips">${chips.map(([k, l]) => `<div class="chip ${f === k ? 'active' : ''}" onclick="setMemberFilter('${k}')">${l}</div>`).join('')}</div>
     <div class="card" id="member-list"></div>
@@ -7990,7 +8032,7 @@ function renderMemberList() {
   const isAdmin = state.currentUser?.role === 'admin';
   const f = state.memberFilter || 'all', q = (state.memberQuery || '').trim().toLowerCase();
   let list = state.members.filter(m => (f === 'all' || memberStatus(m).key === f) &&
-    (!q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || (m.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '\u0000')));
+    (!q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || (m.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '\u0000') || normCardNo(m.cardNo).toLowerCase().includes(q.replace(/\s+/g, ''))));
   list = list.sort((a, b) => (f === 'expiring' || f === 'expired') ? a.expiresAt - b.expiresAt : a.name.localeCompare(b.name));
   if (!list.length) { box.innerHTML = `<div class="empty"><div class="empty-icon">🎫</div><div class="empty-text">${state.members.length ? 'No members match' : 'No members yet. Tap + Member to register one.'}</div></div>`; return; }
   box.innerHTML = list.map(m => {
@@ -7999,7 +8041,7 @@ function renderMemberList() {
       <div class="list-item-main">
         <div class="list-item-title">${mEsc(m.name)} <span class="pill ${st.pill}">${st.label}</span></div>
         <div class="list-item-sub">${m.id} · ${mEsc(m.planName)} · ${m.discountPct || 0}% off${m.phone ? ' · ' + mEsc(m.phone) : ''}</div>
-        <div class="list-item-meta">${m.lifetime ? 'Lifetime membership · never expires' : 'Valid until ' + fmtDay(m.expiresAt)}</div>
+        <div class="list-item-meta">${m.lifetime ? 'Lifetime membership · never expires' : 'Valid until ' + fmtDay(m.expiresAt)}${m.cardNo ? ' · 💳 ' + mEsc(m.cardNo) : ''}</div>
       </div>
       <div class="list-item-right" style="display:flex;flex-direction:column;gap:4px;">
         <button class="btn btn-secondary btn-sm" onclick="openMemberCard('${m.id}')">🎫 Card</button>
@@ -8037,6 +8079,10 @@ function openMemberForm() {
         <div class="form-group"><label class="form-label">Amount Paid (₱)</label><input class="form-input" id="mf-amount" type="number" min="0" step="0.01" value="${plans[0].price}"/></div>
         <div class="form-group"><label class="form-label">Payment</label><select class="form-select" id="mf-pay">${payOptionsHTML()}</select></div>
       </div>
+      <div class="form-group"><label class="form-label">RFID Card No. (optional)</label>
+        <div style="display:flex;gap:8px;"><input class="form-input" id="mf-card" autocomplete="off" placeholder="Scan RFID card or tap Generate" style="flex:1;font-family:var(--mono);" onkeydown="if(event.key==='Enter'){event.preventDefault();}"/>
+          <button class="btn btn-secondary" type="button" onclick="mfGenCard()">🎲 Generate</button></div>
+        <div style="font-size:10px;color:var(--text3);margin-top:4px;">USB RFID readers type the number for you. Generate makes a random 10-digit number.</div></div>
       <div class="form-group"><label class="form-label">Notes (optional)</label><input class="form-input" id="mf-notes" autocomplete="off"/></div>
       <div style="display:flex;flex-direction:column;gap:8px;">
         <button class="btn btn-primary btn-full" id="mf-save" onclick="saveNewMember()">✓ Register & Show Card</button>
@@ -8071,10 +8117,11 @@ function saveNewMember() {
   if (amount > 0 && !pt) { alert('Choose a payment method.'); return; }
   const dup = phone && state.members.find(m => m.phone && m.phone.replace(/\D/g, '') === phone.replace(/\D/g, ''));
   if (dup && !confirm(dup.name + ' already uses this phone number. Register anyway?')) return;
+  const card = readCardField('mf-card', null); if (!card.ok) return;
   document.getElementById('mf-save').disabled = true;     // block double tap
   const now = Date.now();
   const m = { id: newMemberId(), name, phone, email, planId: plan.id, planName: plan.name, discountPct: plan.discountPct || 0,
-    startAt: startOfDay(now), expiresAt: plan.lifetime ? LIFETIME_EXPIRES : calcExpiry(now, plan.days), lifetime: !!plan.lifetime, suspended: false,
+    startAt: startOfDay(now), expiresAt: plan.lifetime ? LIFETIME_EXPIRES : calcExpiry(now, plan.days), lifetime: !!plan.lifetime, suspended: false, cardNo: card.value,
     notes: document.getElementById('mf-notes').value.trim(), createdAt: now, createdBy: state.currentUser?.name || 'Staff' };
   state.members.push(m); saveMembers();
   recordMemberPayment(m, plan, amount, pt, 'new', m.startAt, m.lifetime ? null : m.expiresAt);
@@ -8084,29 +8131,57 @@ function saveNewMember() {
 
 // ── Card view / print / save ──────────────────────────────────────────────────
 function memberCardData(m) {
-  return { shopName: printerSettings.shopName || 'STUDYHUB', name: m.name, id: m.id, plan: m.planName, discountPct: m.discountPct || 0,
+  const d = cardDesign();
+  return { shopName: cardBizName(d).toUpperCase(), logo: d.logo, cardNo: m.cardNo || '', name: m.name, id: m.id, plan: m.planName, discountPct: m.discountPct || 0,
     validUntil: validText(m), lifetime: !!m.lifetime, payload: MEMBER_PREFIX + m.id, qrMode: printerSettings.qrMode || 'image',
     footerNote: printerSettings.footerNote || '' };
 }
+// ── Card design (admin): business name, logo, colors. Shared across devices ──
+const CARD_COLORS = ['#0a7a5c', '#1d4ed8', '#7c3aed', '#c2410c', '#be123c', '#111827'];
+function cardDesign() {
+  return { name: String(printerSettings.cardName || '').trim(), logo: printerSettings.cardLogo || '',
+    color: printerSettings.cardColor || '#0a7a5c', bg: printerSettings.cardBg || 'light' };
+}
+const cardBizName = d => d.name || printerSettings.shopName || 'StudyHub';
+const hexBright = h => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255)) / 255; };
+const hexShade = (h, k) => { const n = parseInt(h.slice(1), 16); const f = v => Math.round(v * (1 - k)).toString(16).padStart(2, '0'); return '#' + f(n >> 16 & 255) + f(n >> 8 & 255) + f(n & 255); };
+function cardPalette(d) {
+  const accent = /^#[0-9a-f]{6}$/i.test(d.color || '') ? d.color : '#0a7a5c';
+  const br = hexBright(accent);
+  if (d.bg === 'dark') return { bg: '#111827', title: br > 0.4 ? accent : '#ffffff', fg: '#f9fafb', sub: '#9ca3af', pillBg: 'rgba(255,255,255,.14)', pillFg: '#f9fafb' };
+  if (d.bg === 'accent') { const w = br <= 0.6; return { bg: accent, title: w ? '#ffffff' : '#111111', fg: w ? '#ffffff' : '#111111', sub: w ? 'rgba(255,255,255,.82)' : 'rgba(0,0,0,.65)', pillBg: w ? 'rgba(255,255,255,.22)' : 'rgba(0,0,0,.12)', pillFg: w ? '#ffffff' : '#111111' }; }
+  const t = br > 0.65 ? hexShade(accent, 0.4) : accent;      // very light accent: darken for readable text on white
+  return { bg: '#ffffff', title: t, fg: '#111111', sub: '#555555', pillBg: t + '26', pillFg: t };
+}
+function memberCardModel(m) {
+  const st = memberStatus(m);
+  return { name: m.name, plan: m.planName, discountPct: m.discountPct || 0, lifetime: !!m.lifetime, validText: validText(m),
+    statusLabel: st.label, id: m.id, cardNo: m.cardNo || '', payload: MEMBER_PREFIX + m.id };
+}
+function memberCardBodyHTML(c, d) {
+  const p = cardPalette(d);
+  return `<div class="member-card" style="background:${p.bg};color:${p.fg};">
+    ${d.logo ? `<img src="${d.logo}" alt="" style="display:block;margin:0 auto 6px;max-width:160px;max-height:44px;object-fit:contain;"/>` : ''}
+    <div class="mc-shop" style="color:${p.title};">${mEsc(cardBizName(d))}</div>
+    <div class="mc-tag" style="color:${p.sub};">MEMBERSHIP CARD</div>
+    <div class="mc-name">${mEsc(c.name)}</div>
+    <div class="mc-row" style="color:${p.sub};">${mEsc(c.plan)}${c.discountPct ? ' · ' + c.discountPct + '% off' : ''}</div>
+    <div class="mc-row" style="color:${p.sub};">${c.lifetime ? 'Valid' : 'Valid until'} <b style="color:${p.fg};">${mEsc(c.validText)}</b> <span class="pill" style="background:${p.pillBg};color:${p.pillFg};">${mEsc(c.statusLabel)}</span></div>
+    <div class="mc-qr" style="border-radius:8px;overflow:hidden;">${qrSvg(c.payload, 190)}</div>
+    <div class="mc-id" style="color:${p.fg};">${mEsc(c.id)}</div>
+    ${c.cardNo ? `<div class="mc-row" style="color:${p.sub};letter-spacing:1px;">CARD NO. <span style="font-family:var(--mono);color:${p.fg};">${mEsc(c.cardNo)}</span></div>` : ''}
+  </div>`;
+}
 function openMemberCard(id) {
   const m = state.members.find(x => x.id === id); if (!m) return;
-  const st = memberStatus(m);
   closeDrawer();
   setTimeout(() => {
     openDrawer(`
       <div class="drawer-title">🎫 Member Card</div>
-      <div class="member-card">
-        <div class="mc-shop">${mEsc(printerSettings.shopName || 'StudyHub')}</div>
-        <div class="mc-tag">MEMBERSHIP CARD</div>
-        <div class="mc-name">${mEsc(m.name)}</div>
-        <div class="mc-row">${mEsc(m.planName)}${m.discountPct ? ' · ' + m.discountPct + '% off' : ''}</div>
-        <div class="mc-row">${m.lifetime ? 'Valid' : 'Valid until'} <b>${validText(m)}</b> <span class="pill ${st.pill}">${st.label}</span></div>
-        <div class="mc-qr">${qrSvg(MEMBER_PREFIX + m.id, 190)}</div>
-        <div class="mc-id">${m.id}</div>
-      </div>
+      ${memberCardBodyHTML(memberCardModel(m), cardDesign())}
       <div style="display:flex;gap:8px;margin-bottom:8px;">
         <button class="btn btn-secondary" style="flex:1;" onclick="printMemberCard('${m.id}')">🖨 Print Card</button>
-        <button class="btn btn-secondary" style="flex:1;" onclick="downloadMemberCardPNG('${m.id}')">💾 Save Image</button>
+        <button class="btn btn-secondary" style="flex:1;" onclick="openMemberCardImage('${m.id}')">🖼 Image</button>
       </div>
       <button class="btn btn-primary btn-full" onclick="closeDrawer()">Done</button>`);
   }, 200);
@@ -8144,6 +8219,7 @@ function buildMemberCardHTML(data) {
   .qr{margin:6px auto 2px;width:42mm;height:42mm;}
   .qr svg{width:100%;height:100%;}
 </style></head><body>
+${data.logo ? `<img src="${data.logo}" alt="" style="display:block;margin:0 auto 2mm;max-width:40mm;max-height:14mm;object-fit:contain;filter:grayscale(1);"/>` : ''}
 <div class="shop">${mEsc(data.shopName)}</div>
 <div class="tag">MEMBERSHIP CARD</div>
 <div class="solid"></div>
@@ -8152,34 +8228,172 @@ function buildMemberCardHTML(data) {
 <div class="row">${data.lifetime ? 'Valid' : 'Valid until'} <b>${mEsc(data.validUntil)}</b></div>
 <div class="qr">${qrSvg(data.payload, 160)}</div>
 <div class="id">${mEsc(data.id)}</div>
+${data.cardNo ? `<div class="row">Card No. <b>${mEsc(data.cardNo)}</b></div>` : ''}
 <div class="row">Show this QR at the counter</div>
 <div class="solid"></div>
 ${data.footerNote ? `<div class="row">${mEsc(data.footerNote)}</div>` : ''}
 <script>window.onload=()=>{window.print();window.onafterprint=()=>window.close();}<\/script>
 </body></html>`;
 }
-function downloadMemberCardPNG(id) {
+// ── Card image: same look as the on-screen card, with a preview before saving ──
+const loadImg = src => new Promise(res => {
+  const i = new Image(); const t = setTimeout(() => res(null), 3000);
+  i.onload = () => { clearTimeout(t); res(i); }; i.onerror = () => { clearTimeout(t); res(null); }; i.src = src;
+});
+function _rr(x, X, Y, W, H, R) {       // rounded rect path
+  x.beginPath(); x.moveTo(X + R, Y); x.arcTo(X + W, Y, X + W, Y + H, R); x.arcTo(X + W, Y + H, X, Y + H, R);
+  x.arcTo(X, Y + H, X, Y, R); x.arcTo(X, Y, X + W, Y, R); x.closePath();
+}
+async function renderMemberCardCanvas(c, d) {
+  const S = 2, W = 320 * S, pad = 18 * S, p = cardPalette(d);
+  try { await document.fonts?.ready; } catch (e) {}
+  const css = n => (getComputedStyle(document.documentElement).getPropertyValue(n) || '').trim();
+  const font = css('--font') || 'Arial, sans-serif';
+  const mono = css('--mono') || "'Courier New', monospace";
+  const logo = d.logo ? await loadImg(d.logo) : null;
+  let lw = 0, lh = 0;
+  if (logo) { const k = Math.min(160 * S / logo.width, 44 * S / logo.height, 4); lw = logo.width * k; lh = logo.height * k; }
+  const qrBox = 190 * S;
+  const H = pad + (logo ? lh + 6 * S : 0) + 24 * S + 24 * S + 34 * S + 20 * S + 22 * S + 12 * S + qrBox + 4 * S + 22 * S + (c.cardNo ? 22 * S : 0) + pad;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  x.fillStyle = p.bg; _rr(x, 0, 0, W, H, 16 * S); x.fill();
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  const cx = W / 2; let y = pad;
+  const line = (str, px, weight, color, fam, ls, h) => {
+    x.font = weight + ' ' + (px * S) + 'px ' + fam; x.fillStyle = color;
+    try { x.letterSpacing = (ls || 0) * S + 'px'; } catch (e) {}
+    x.fillText(str, cx, y + h / 2); y += h;
+  };
+  if (logo) { x.drawImage(logo, cx - lw / 2, y, lw, lh); y += lh + 6 * S; }
+  line(String(cardBizName(d)), 18, '900', p.title, font, 1, 24 * S);
+  line('MEMBERSHIP CARD', 10, '800', p.sub, font, 2, 24 * S);
+  line(String(c.name), 20, '900', p.fg, font, 0, 34 * S);
+  line(c.plan + (c.discountPct ? ' · ' + c.discountPct + '% off' : ''), 12, '400', p.sub, font, 0, 20 * S);
+  // valid row: label + bold date + status pill, centered as one group
+  { const h = 22 * S, lab = c.lifetime ? 'Valid ' : 'Valid until ', st = String(c.statusLabel).toUpperCase();
+    x.textAlign = 'left';
+    try { x.letterSpacing = '0px'; } catch (e) {}
+    x.font = '400 ' + (12 * S) + 'px ' + font; const w1 = x.measureText(lab).width;
+    x.font = '700 ' + (12 * S) + 'px ' + font; const w2 = x.measureText(c.validText).width;
+    x.font = '700 ' + (10 * S) + 'px ' + mono; const w3 = x.measureText(st).width, pw = w3 + 14 * S, gap = 6 * S;
+    let sx = (W - (w1 + w2 + gap + pw)) / 2; const my = y + h / 2;
+    x.font = '400 ' + (12 * S) + 'px ' + font; x.fillStyle = p.sub; x.fillText(lab, sx, my); sx += w1;
+    x.font = '700 ' + (12 * S) + 'px ' + font; x.fillStyle = p.fg; x.fillText(c.validText, sx, my); sx += w2 + gap;
+    x.fillStyle = p.pillBg; _rr(x, sx, my - 9 * S, pw, 18 * S, 9 * S); x.fill();
+    x.font = '700 ' + (10 * S) + 'px ' + mono; x.fillStyle = p.pillFg; x.fillText(st, sx + 7 * S, my);
+    x.textAlign = 'center'; y += h; }
+  y += 12 * S;
+  { const qr = qrcode(0, 'M'); qr.addData(c.payload); qr.make();
+    const n = qr.getModuleCount(), cell = Math.floor(qrBox / (n + 4)), size = cell * (n + 4);
+    const ox = cx - size / 2, oy = y + (qrBox - size) / 2;
+    x.fillStyle = '#fff'; _rr(x, ox, oy, size, size, 8 * S); x.fill(); x.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) x.fillRect(ox + (k + 2) * cell, oy + (r + 2) * cell, cell, cell);
+    y += qrBox + 4 * S; }
+  line(c.id, 14, '700', p.fg, mono, 2, 22 * S);
+  if (c.cardNo) {
+    x.font = '400 ' + (12 * S) + 'px ' + font; const lab = 'CARD NO. '; const w1 = x.measureText(lab).width;
+    x.font = '400 ' + (12 * S) + 'px ' + mono; const w2 = x.measureText(c.cardNo).width;
+    x.textAlign = 'left'; let sx = (W - w1 - w2) / 2; const my = y + 11 * S;
+    x.font = '400 ' + (12 * S) + 'px ' + font; x.fillStyle = p.sub; x.fillText(lab, sx, my);
+    x.font = '400 ' + (12 * S) + 'px ' + mono; x.fillStyle = p.fg; x.fillText(c.cardNo, sx + w1, my);
+    x.textAlign = 'center'; y += 22 * S;
+  }
+  return cv;
+}
+const dataUrlToBlob = u => { const [h, b] = u.split(','); const mime = h.match(/:(.*?);/)[1]; const bin = atob(b); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: mime }); };
+async function openMemberCardImage(id) {
   const m = state.members.find(x => x.id === id); if (!m) return;
-  const c = document.createElement('canvas'); c.width = 700; c.height = 460;
-  const x = c.getContext('2d');
-  x.fillStyle = '#fff'; x.fillRect(0, 0, 700, 460);
-  x.fillStyle = '#0a7a5c'; x.fillRect(0, 0, 700, 70);
-  x.fillStyle = '#fff'; x.font = 'bold 32px Arial'; x.textAlign = 'left'; x.fillText(printerSettings.shopName || 'StudyHub', 28, 46);
-  x.font = 'bold 16px Arial'; x.textAlign = 'right'; x.fillText('MEMBERSHIP CARD', 672, 44);
-  x.fillStyle = '#111'; x.textAlign = 'left'; x.font = 'bold 34px Arial'; x.fillText(String(m.name).slice(0, 22), 28, 135);
-  x.font = '22px Arial'; x.fillStyle = '#444';
-  x.fillText(m.planName + (m.discountPct ? ' · ' + m.discountPct + '% off' : ''), 28, 180);
-  x.fillText(m.lifetime ? 'Lifetime membership' : 'Valid until ' + fmtDay(m.expiresAt), 28, 215);
-  x.font = 'bold 26px Courier New'; x.fillStyle = '#111'; x.fillText(m.id, 28, 300);
-  x.font = '16px Arial'; x.fillStyle = '#666'; x.fillText('Show this QR at the counter', 28, 335);
-  const qr = qrcode(0, 'M'); qr.addData(MEMBER_PREFIX + m.id); qr.make();
-  const n = qr.getModuleCount(), cell = Math.floor(300 / (n + 4)), size = cell * (n + 4), ox = 700 - size - 28, oy = 100;
-  x.fillStyle = '#fff'; x.fillRect(ox, oy, size, size); x.fillStyle = '#000';
-  for (let r = 0; r < n; r++) for (let cc = 0; cc < n; cc++) if (qr.isDark(r, cc)) x.fillRect(ox + (cc + 2) * cell, oy + (r + 2) * cell, cell, cell);
-  c.toBlob(b => {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'member-' + m.id + '.png'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
-  });
+  closeDrawer();
+  let url;
+  try { url = (await renderMemberCardCanvas(memberCardModel(m), cardDesign())).toDataURL('image/png'); }
+  catch (e) { alert('Could not make the card image.'); return; }
+  window._cardImg = { url, name: 'member-' + m.id + '.png', id: m.id };
+  setTimeout(() => {
+    openDrawer(`
+      <div class="drawer-title">🖼 Card Image</div>
+      <img id="cardimg" src="${url}" alt="Member card" style="display:block;width:100%;max-width:320px;margin:0 auto 12px;border-radius:16px;box-shadow:0 6px 24px rgba(0,0,0,.35);"/>
+      <div style="font-size:11px;color:var(--text3);text-align:center;margin-bottom:12px;">This is the image that will be saved.</div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn btn-primary btn-full" onclick="downloadMemberCardImage()">💾 Save Image</button>
+        <button class="btn btn-secondary btn-full" onclick="openMemberCard('${m.id}')">← Back to Card</button>
+      </div>`);
+  }, 200);
+}
+function downloadMemberCardImage() {
+  const i = window._cardImg; if (!i) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(dataUrlToBlob(i.url)); a.download = i.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+
+// ── Card designer (admin) ─────────────────────────────────────────────────────
+function openCardDesigner() {
+  if (state.currentUser?.role !== 'admin') return;
+  window._cd = { ...cardDesign() };
+  closeDrawer();
+  setTimeout(() => {
+    openDrawer(`
+      <div class="drawer-title">🎨 Member Card Design</div>
+      <div id="cd-preview"></div>
+      <div class="form-group"><label class="form-label">Business Name</label>
+        <input class="form-input" id="cd-name" value="${mEsc(_cd.name)}" placeholder="${mEsc(printerSettings.shopName || 'StudyHub')} (Shop Name)" oninput="cdChanged()"/></div>
+      <div class="form-group"><label class="form-label">Logo</label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="file" id="cd-logo" accept="image/*" onchange="cdLogoPicked(this)" style="flex:1;font-size:12px;"/>
+          <button class="btn btn-secondary btn-sm" type="button" onclick="cdRemoveLogo()">Remove</button></div></div>
+      <div class="form-group"><label class="form-label">Accent Color</label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;" id="cd-swatches"></div></div>
+      <div class="form-group"><label class="form-label">Card Style</label>
+        <select class="form-select" id="cd-bg" onchange="cdChanged()">
+          <option value="light" ${_cd.bg === 'light' ? 'selected' : ''}>Light (white card)</option>
+          <option value="dark" ${_cd.bg === 'dark' ? 'selected' : ''}>Dark</option>
+          <option value="accent" ${_cd.bg === 'accent' ? 'selected' : ''}>Accent color</option></select></div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn btn-primary btn-full" onclick="saveCardDesign()">💾 Save Design</button>
+        <button class="btn btn-secondary btn-full" onclick="resetCardDesign()">Reset to Default</button>
+        <button class="btn btn-secondary btn-full" onclick="closeDrawer()">Close</button>
+      </div>`);
+    cdRender();
+  }, 200);
+}
+function cdRender() {
+  const sw = document.getElementById('cd-swatches');
+  if (sw) sw.innerHTML = CARD_COLORS.map(c => `<div onclick="cdPickColor('${c}')" style="width:30px;height:30px;border-radius:50%;background:${c};cursor:pointer;border:3px solid ${c.toLowerCase() === String(_cd.color).toLowerCase() ? 'var(--text)' : 'transparent'};"></div>`).join('')
+    + `<input type="color" id="cd-color" value="${/^#[0-9a-f]{6}$/i.test(_cd.color) ? _cd.color : '#0a7a5c'}" oninput="cdPickColor(this.value)" style="width:38px;height:32px;border:none;background:none;cursor:pointer;"/>`;
+  const sample = { name: 'Juan Dela Cruz', plan: 'Monthly', discountPct: 10, lifetime: false, validText: 'Dec 31, 2027', statusLabel: 'Active', id: 'SH-A1B2C3', cardNo: '0123456789', payload: MEMBER_PREFIX + 'SH-A1B2C3' };
+  const pv = document.getElementById('cd-preview'); if (pv) pv.innerHTML = memberCardBodyHTML(sample, _cd);
+}
+function cdChanged() { _cd.name = document.getElementById('cd-name').value.trim(); _cd.bg = document.getElementById('cd-bg').value; cdRender(); }
+function cdPickColor(c) { _cd.color = c; cdRender(); }
+function cdRemoveLogo() { _cd.logo = ''; const f = document.getElementById('cd-logo'); if (f) f.value = ''; cdRender(); }
+function cdLogoPicked(inp) {
+  const f = inp.files && inp.files[0]; if (!f) return;
+  if (!/^image\//.test(f.type)) { alert('Choose an image file (PNG or JPG).'); inp.value = ''; return; }
+  if (f.size > 5 * 1024 * 1024) { alert('Image is too big. Use one under 5 MB.'); inp.value = ''; return; }
+  const fr = new FileReader();
+  fr.onload = () => {
+    const img = new Image();
+    img.onload = () => {                   // shrink so it syncs and prints fast
+      const k = Math.min(1, 256 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      let url = c.toDataURL('image/png'); if (url.length > 150000) url = c.toDataURL('image/jpeg', 0.85);
+      _cd.logo = url; cdRender();
+    };
+    img.onerror = () => alert('Could not read this image.');
+    img.src = fr.result;
+  };
+  fr.readAsDataURL(f);
+}
+function saveCardDesign() {
+  printerSettings.cardName = _cd.name; printerSettings.cardLogo = _cd.logo || '';
+  printerSettings.cardColor = _cd.color; printerSettings.cardBg = _cd.bg;
+  savePrinterSettings(); closeDrawer(); showToast('✅ Card design saved');
+}
+function resetCardDesign() {
+  if (!confirm('Reset the card to the default look?')) return;
+  _cd = { name: '', logo: '', color: '#0a7a5c', bg: 'light' };
+  saveCardDesign();
 }
 
 // ── Renew ─────────────────────────────────────────────────────────────────────
@@ -8249,6 +8463,9 @@ function openMemberEdit(id) {
         <div class="form-group"><label class="form-label">Phone</label><input class="form-input" id="me-phone" type="tel" value="${mEsc(m.phone || '')}"/></div>
         <div class="form-group"><label class="form-label">Email</label><input class="form-input" id="me-email" type="email" value="${mEsc(m.email || '')}"/></div>
       </div>
+      <div class="form-group"><label class="form-label">RFID Card No.</label>
+        <div style="display:flex;gap:8px;"><input class="form-input" id="me-card" autocomplete="off" value="${mEsc(m.cardNo || '')}" placeholder="Scan RFID card or tap Generate" style="flex:1;font-family:var(--mono);" onkeydown="if(event.key==='Enter'){event.preventDefault();}"/>
+          <button class="btn btn-secondary" type="button" onclick="meGenCard()">🎲 Generate</button></div></div>
       <div class="form-row">
         <div class="form-group"><label class="form-label">Valid Until</label>${m.lifetime ? `<input class="form-input" id="me-exp" value="Lifetime" disabled/>` : `<input class="form-input" id="me-exp" type="date" value="${toDateInput(m.expiresAt)}"/>`}</div>
         <div class="form-group"><label class="form-label">Status</label>
@@ -8270,9 +8487,10 @@ function saveMemberEdit(id) {
   if (!name) { alert('Enter the member name.'); return; }
   if (email && !/^\S+@\S+\.\S+$/.test(email)) { alert('Email looks wrong.'); return; }
   if (!cur?.lifetime && !expVal) { alert('Choose the valid-until date.'); return; }
+  const card = readCardField('me-card', id); if (!card.ok) return;
   const exp = cur?.lifetime ? cur.expiresAt : endOfDay(new Date(expVal + 'T00:00:00').getTime());
   state.members = state.members.map(x => x.id !== id ? x : { ...x, name, phone: document.getElementById('me-phone').value.trim(), email,
-    expiresAt: exp, suspended: document.getElementById('me-susp').value === '1', notes: document.getElementById('me-notes').value.trim() });
+    expiresAt: exp, cardNo: card.value, suspended: document.getElementById('me-susp').value === '1', notes: document.getElementById('me-notes').value.trim() });
   saveMembers(); closeDrawer(); renderScreen(state.currentScreen); showToast('✅ Member updated');
 }
 function deleteMember(id) {

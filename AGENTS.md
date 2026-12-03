@@ -174,3 +174,26 @@ answer in short "caveman" style: fluff dropped, code, commands, paths and errors
 exact. Trigger: "talk like caveman" or `/caveman`. Stop: "normal mode". Keep commit
 messages, client documents and user-facing UI text in normal language. The skill is not
 listed in `skills-lock.json`; run `npx skills add JuliusBrussee/caveman` to register it.
+
+## Planned: SQLite + cloud sync
+
+Not built. Plan, cost comparison and sync design are in `docs/DATABASE-SYNC-PLAN.md`.
+Do not start the migration without the owner choosing Firestore or Supabase. Keep the
+current `DB` layer calls (`DB.get` / `DB.set`) as the seam so UI code does not change.
+
+## Member card and RFID
+
+- Card look lives in shared settings: `cardName` (empty = Shop Name), `cardLogo` (data URL,
+  shrunk to 256 px), `cardColor` (hex), `cardBg` (`light`, `dark` or `accent`). Read them with
+  `cardDesign()`, get colors with `cardPalette(d)`.
+- One layout, two renderers that must stay in step: `memberCardBodyHTML()` (screen preview)
+  and `renderMemberCardCanvas()` (PNG). Change one, change the other. `openMemberCardImage()`
+  shows the PNG before saving.
+- The canvas reads `--font` and `--mono` from `:root` (not `body`, jsdom and some webviews
+  return the literal `var(--font)` for computed font-family, which breaks `ctx.font`).
+- `member.cardNo` is an optional RFID number (4 to 20 letters/digits, unique). Always save
+  it as a string, empty string to clear it (Firestore merge writes keep an old value if the
+  field is missing). Match scans with `findMemberByCard()` (ignores spaces, case and leading
+  zeros). `findMemberExact()` tries the member ID first, then the card number.
+- `genCardNo()` makes a random 32-bit number padded to 10 digits (EM4100 style). It is only a
+  number in this system, it does not program a physical card.
